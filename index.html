@@ -1,0 +1,2583 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#3d6e57">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Filtros Flota">
+    <title>Pedidos de Filtros - App Flota</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- jsPDF & jsPDF-AutoTable -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        sage: {
+                            dark: '#2d5241',
+                            strong: '#3d6e57',
+                            mid: '#52876d',
+                            border: '#bfd4c8',
+                            soft: '#e8f1ec',
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            overscroll-behavior-y: contain;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        /* Scrollbar discreta */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        /* Ocultar flechas nativas de input number */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        /* Efecto ripple táctil estilo Android Material */
+        .android-press:active {
+            transform: scale(0.98);
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col select-none">
+
+    <!-- Contenedor adaptable: full-width en móvil, diseño amplio en tablet/computadora -->
+    <div class="w-full max-w-6xl mx-auto min-h-screen bg-slate-100 flex flex-col shadow-xl lg:shadow-2xl lg:border-x border-slate-200/80 relative">
+
+        <!-- Android Snackbar / Toast -->
+        <div id="toast-container" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md flex flex-col gap-2 pointer-events-none"></div>
+
+        <!-- Modal de Confirmación Estilo Material 3 (Vaciar pedido o eliminar unidad personalizada) -->
+        <div id="confirm-modal" class="fixed inset-0 bg-sage-dark/60 backdrop-blur-xs z-50 hidden items-center justify-center p-5">
+            <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 border border-slate-200">
+                <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mb-4">
+                    <i data-lucide="trash-2" class="w-6 h-6"></i>
+                </div>
+                <h3 id="confirm-modal-title" class="text-lg font-extrabold text-slate-900 mb-1.5">¿Vaciar pedido actual?</h3>
+                <p id="confirm-modal-desc" class="text-sm text-slate-600 mb-6 leading-relaxed">Se quitarán todas las unidades y filtros acumulados en el pedido.</p>
+                <div class="flex justify-end gap-2.5">
+                    <button type="button" id="confirm-cancel-btn" class="px-5 py-2.5 rounded-full text-sm font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer">Cancelar</button>
+                    <button type="button" id="confirm-ok-btn" class="px-5 py-2.5 rounded-full text-sm font-bold text-white bg-rose-600 active:bg-rose-700 shadow-sm transition cursor-pointer">Vaciar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal para Agregar Nueva Unidad y sus Filtros -->
+        <div id="new-unit-modal" class="fixed inset-0 bg-sage-dark/60 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+            <div class="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col border-t sm:border border-slate-200 overflow-hidden">
+                <!-- Indicador de arrastre móvil -->
+                <div class="w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-3 mb-1 sm:hidden shrink-0"></div>
+
+                <!-- Cabecera del Modal -->
+                <div class="px-5 pt-3 pb-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-slate-200 text-sage-dark flex items-center justify-center shadow-sm shrink-0">
+                            <i data-lucide="truck" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-sage-dark leading-tight">Nueva Unidad</h3>
+                            <p class="text-[11px] text-slate-500">Agrega una unidad y sus filtros a la flota</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="closeNewUnitModal()" class="w-9 h-9 rounded-full bg-slate-100 active:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- Cuerpo con Scroll del Formulario -->
+                <form id="new-unit-form" onsubmit="handleSaveNewUnit(event)" class="flex-1 overflow-y-auto px-5 py-4 space-y-4 select-text">
+                    <!-- Mensaje de error inline -->
+                    <div id="new-unit-error" class="hidden bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold px-3.5 py-2.5 rounded-2xl flex items-start gap-2">
+                        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                        <span id="new-unit-error-text">Error de validación</span>
+                    </div>
+
+                    <!-- Código / Nombre de la Unidad -->
+                    <div>
+                        <label for="new-unit-code" class="block text-xs font-extrabold text-slate-700 mb-1.5">
+                            Código o nombre de la unidad <span class="text-rose-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            id="new-unit-code"
+                            placeholder="Ej. C-136 o 50-65"
+                            class="w-full bg-slate-50 border border-slate-300 text-slate-900 placeholder-slate-400 font-mono font-bold text-sm rounded-2xl px-3.5 py-2.5 focus:outline-none focus:border-sage-strong focus:bg-white transition uppercase"
+                            autocomplete="off"
+                        >
+                    </div>
+
+                    <!-- Categoría -->
+                    <div>
+                        <label class="block text-xs font-extrabold text-slate-700 mb-1.5">
+                            Categoría <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button type="button" id="cat-btn-CABEZAL" onclick="setNewUnitCategory('CABEZAL')" class="android-press py-2.5 px-3 rounded-2xl text-xs font-extrabold border-2 border-sage-strong bg-sage-soft text-sage-dark flex items-center justify-center gap-2 transition cursor-pointer">
+                                <i data-lucide="check-circle-2" class="w-4 h-4 text-sage-strong"></i>
+                                <span>CABEZAL</span>
+                            </button>
+                            <button type="button" id="cat-btn-RIGIDA" onclick="setNewUnitCategory('RIGIDA')" class="android-press py-2.5 px-3 rounded-2xl text-xs font-bold border border-slate-300 bg-white text-slate-600 flex items-center justify-center gap-2 transition cursor-pointer">
+                                <i data-lucide="circle" class="w-4 h-4 text-slate-400"></i>
+                                <span>RIGIDA</span>
+                            </button>
+                        </div>
+                        <input type="hidden" id="new-unit-category" value="CABEZAL">
+                    </div>
+
+                    <!-- Descripciones / Ficha Técnica Opcional -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
+                        <span class="block text-[11px] font-extrabold uppercase tracking-wide text-slate-600">Datos de la unidad (opcional)</span>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="new-unit-placa" class="block text-[10px] font-bold text-slate-500 mb-1">Placa</label>
+                                <input type="text" id="new-unit-placa" placeholder="Ej. C-182BNS" class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase" autocomplete="off">
+                            </div>
+                            <div>
+                                <label for="new-unit-anio" class="block text-[10px] font-bold text-slate-500 mb-1">Año</label>
+                                <input type="text" id="new-unit-anio" placeholder="Ej. 2004" class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong" autocomplete="off">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="new-unit-tipo" class="block text-[10px] font-bold text-slate-500 mb-1">Tipo completo</label>
+                            <input type="text" id="new-unit-tipo" placeholder="Ej. RÍGIDO 3 EJES / CABEZAL 3 EJES" class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase" autocomplete="off">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="new-unit-marca" class="block text-[10px] font-bold text-slate-500 mb-1">Marca</label>
+                                <input type="text" id="new-unit-marca" placeholder="Ej. FREIGHTLINER" class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase" autocomplete="off">
+                            </div>
+                            <div>
+                                <label for="new-unit-marca-motor" class="block text-[10px] font-bold text-slate-500 mb-1">Marca motor</label>
+                                <input type="text" id="new-unit-marca-motor" placeholder="Ej. CUMMINS" class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase" autocomplete="off">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="new-unit-tipo-motor" class="block text-[10px] font-bold text-slate-500 mb-1">Tipo de motor</label>
+                            <input type="text" id="new-unit-tipo-motor" placeholder="Ej. OM 460 / 12.7 LTS." class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase" autocomplete="off">
+                        </div>
+                    </div>
+
+                    <!-- Sección Dinámica de Filtros -->
+                    <div class="pt-1">
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="text-xs font-extrabold text-slate-700">
+                                Filtros de la unidad <span class="text-rose-500">*</span>
+                            </label>
+                            <span id="new-unit-filters-count" class="text-[11px] font-mono font-bold text-slate-500">1 filtro</span>
+                        </div>
+
+                        <div id="new-unit-filters-container" class="space-y-2.5">
+                            <!-- Filas dinámicas de filtros -->
+                        </div>
+
+                        <button type="button" onclick="addFilterRow()" class="android-press mt-3 w-full py-2.5 px-4 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 active:bg-slate-100 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-2 transition cursor-pointer">
+                            <i data-lucide="plus-circle" class="w-4 h-4 text-slate-500"></i>
+                            <span>+ Agregar otro filtro</span>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Footer con Botones -->
+                <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
+                    <button type="button" onclick="closeNewUnitModal()" class="px-5 py-2.5 rounded-full text-sm font-bold text-slate-700 hover:bg-slate-200/70 transition cursor-pointer">
+                        Cancelar
+                    </button>
+                    <button type="submit" form="new-unit-form" class="android-press px-5 py-2.5 rounded-full text-sm font-extrabold text-white bg-sage-strong active:bg-sage-dark shadow-md flex items-center gap-2 transition cursor-pointer">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                        <span>Guardar Unidad</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal para Editar Filtros de Cualquier Unidad (Con Barra de Búsqueda) -->
+        <div id="edit-unit-modal" class="fixed inset-0 bg-sage-dark/60 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+            <div class="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col border-t sm:border border-slate-200 overflow-hidden">
+                <!-- Indicador de arrastre móvil -->
+                <div class="w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-3 mb-1 sm:hidden shrink-0"></div>
+
+                <!-- Cabecera del Modal -->
+                <div class="px-5 pt-3 pb-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-sage-soft text-sage-dark flex items-center justify-center shadow-xs shrink-0 border border-sage-border">
+                            <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-sage-dark leading-tight">Editar Filtros de Unidad</h3>
+                            <p class="text-[11px] text-slate-500">Busca una unidad para corregir o agregar filtros</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="closeEditUnitModal()" class="w-9 h-9 rounded-full bg-slate-100 active:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- Barra de Búsqueda de Unidades -->
+                <div class="px-5 pt-3.5 pb-2.5 bg-slate-50 border-b border-slate-200/80 shrink-0">
+                    <div class="relative">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none"></i>
+                        <input
+                            type="text"
+                            id="edit-unit-search-input"
+                            oninput="handleEditUnitSearch()"
+                            placeholder="Buscar unidad (ej. C-101, 50-09)..."
+                            class="w-full bg-white border border-slate-300 text-slate-900 placeholder-slate-400 text-sm font-medium rounded-2xl pl-10 pr-10 py-2.5 focus:outline-none focus:border-sage-strong transition"
+                            autocomplete="off"
+                        >
+                        <button type="button" id="edit-clear-search-btn" onclick="clearEditUnitSearch()" class="hidden absolute right-2.5 top-2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer">
+                            <i data-lucide="x-circle" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Contenido con Scroll -->
+                <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4 select-text">
+                    <!-- Error inline -->
+                    <div id="edit-unit-error" class="hidden bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold px-3.5 py-2.5 rounded-2xl flex items-start gap-2">
+                        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                        <span id="edit-unit-error-text">Error de validación</span>
+                    </div>
+
+                    <!-- Resultados de búsqueda (solo se muestran cuando el usuario escribe) -->
+                    <div id="edit-search-prompt" class="text-center py-8 px-4 bg-slate-50 rounded-2xl border border-dashed border-slate-300">
+                        <div class="w-11 h-11 rounded-2xl bg-white border border-slate-200 text-slate-400 flex items-center justify-center mx-auto mb-2.5">
+                            <i data-lucide="search" class="w-5 h-5"></i>
+                        </div>
+                        <p class="text-xs font-semibold text-slate-600 leading-relaxed max-w-xs mx-auto">
+                            Escribe el código de la unidad (ej. <strong class="font-mono text-sage-dark">C-101</strong>, <strong class="font-mono text-sage-dark">50-09</strong>) para buscar y editar sus filtros.
+                        </p>
+                    </div>
+
+                    <div id="edit-search-results" class="hidden space-y-1.5">
+                        <!-- Resultados dinámicos -->
+                    </div>
+
+                    <!-- Editor de filtros de la unidad seleccionada -->
+                    <div id="edit-unit-editor" class="hidden space-y-3">
+                        <div class="bg-sage-soft border border-sage-border rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span id="edit-selected-code" class="font-mono font-extrabold text-base text-sage-dark">C-101</span>
+                                <span id="edit-selected-cat" class="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-white text-sage-dark border-sage-border truncate">CABEZAL</span>
+                                <span id="edit-selected-override-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 border border-slate-300 shrink-0">Editada</span>
+                            </div>
+                            <button type="button" id="btn-restore-unit-override" onclick="restoreSelectedBaseUnit()" class="hidden text-[11px] font-bold text-slate-600 hover:text-rose-700 active:opacity-70 underline underline-offset-2 shrink-0 cursor-pointer">
+                                Restaurar original
+                            </button>
+                        </div>
+
+                        <!-- Datos descriptivos editables de la unidad -->
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
+                            <span class="block text-[11px] font-extrabold uppercase tracking-wide text-slate-600">Datos de la unidad</span>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label for="edit-unit-placa" class="block text-[10px] font-bold text-slate-500 mb-1">Placa</label>
+                                    <input type="text" id="edit-unit-placa" placeholder="Sin placa" class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase" autocomplete="off">
+                                </div>
+                                <div>
+                                    <label for="edit-unit-anio" class="block text-[10px] font-bold text-slate-500 mb-1">Año</label>
+                                    <input type="text" id="edit-unit-anio" placeholder="Ej. 2004" class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong" autocomplete="off">
+                                </div>
+                            </div>
+                            <div>
+                                <label for="edit-unit-tipo" class="block text-[10px] font-bold text-slate-500 mb-1">Tipo completo</label>
+                                <input type="text" id="edit-unit-tipo" placeholder="Ej. RÍGIDO 3 EJES" class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase" autocomplete="off">
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label for="edit-unit-marca" class="block text-[10px] font-bold text-slate-500 mb-1">Marca</label>
+                                    <input type="text" id="edit-unit-marca" placeholder="Ej. FREIGHTLINER" class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase" autocomplete="off">
+                                </div>
+                                <div>
+                                    <label for="edit-unit-marca-motor" class="block text-[10px] font-bold text-slate-500 mb-1">Marca motor</label>
+                                    <input type="text" id="edit-unit-marca-motor" placeholder="Ej. DETROIT" class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase" autocomplete="off">
+                                </div>
+                            </div>
+                            <div>
+                                <label for="edit-unit-tipo-motor" class="block text-[10px] font-bold text-slate-500 mb-1">Tipo de motor</label>
+                                <input type="text" id="edit-unit-tipo-motor" placeholder="Ej. 12.7 LTS." class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase" autocomplete="off">
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold text-slate-700">Filtros asignados</span>
+                            <span id="edit-unit-filters-count" class="text-[11px] font-mono font-bold text-slate-500">0 filtros</span>
+                        </div>
+
+                        <div id="edit-unit-filters-container" class="space-y-2.5">
+                            <!-- Filas editables -->
+                        </div>
+
+                        <button type="button" onclick="addEditFilterRow()" class="android-press w-full py-2.5 px-4 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 active:bg-slate-100 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-2 transition cursor-pointer">
+                            <i data-lucide="plus-circle" class="w-4 h-4 text-sage-strong"></i>
+                            <span>+ Agregar filtro</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Footer del Modal -->
+                <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
+                    <button type="button" onclick="closeEditUnitModal()" class="px-5 py-2.5 rounded-full text-sm font-bold text-slate-700 hover:bg-slate-200/70 transition cursor-pointer">
+                        Cerrar
+                    </button>
+                    <button type="button" id="btn-save-edit-unit" onclick="saveEditedUnitFilters()" disabled class="android-press px-5 py-2.5 rounded-full text-sm font-extrabold text-white bg-sage-strong active:bg-sage-dark disabled:opacity-40 shadow-md flex items-center gap-2 transition cursor-pointer">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                        <span>Guardar cambios</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal de Instalación en Android (PWA) -->
+        <div id="install-modal" class="fixed inset-0 bg-sage-dark/60 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-5">
+            <div class="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-md w-full p-6 border-t sm:border border-slate-200">
+                <div class="w-10 h-1.5 bg-slate-300 rounded-full mx-auto mb-5 sm:hidden"></div>
+                <div class="flex items-center gap-3.5 mb-4">
+                    <div class="w-12 h-12 rounded-2xl bg-sage-strong text-slate-100 flex items-center justify-center shrink-0 shadow-md">
+                        <i data-lucide="smartphone" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-extrabold text-sage-dark">Instalar como App en Android</h3>
+                        <p class="text-xs text-slate-500">Úsala en pantalla completa con ícono propio</p>
+                    </div>
+                </div>
+
+                <div id="native-install-box" class="hidden mb-4">
+                    <button type="button" id="btn-trigger-pwa-install" class="w-full py-3.5 px-4 rounded-2xl bg-sage-mid active:bg-sage-strong text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2 cursor-pointer">
+                        <i data-lucide="download" class="w-5 h-5"></i>
+                        <span>Instalar App Ahora</span>
+                    </button>
+                </div>
+
+                <ol class="space-y-3 text-xs text-slate-700 bg-slate-50 p-4 rounded-2xl border border-slate-200/80 mb-5">
+                    <li class="flex items-start gap-2.5">
+                        <span class="w-5 h-5 rounded-full bg-sage-strong text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+                        <span>Abre esta página en <strong>Google Chrome</strong> en tu teléfono Android.</span>
+                    </li>
+                    <li class="flex items-start gap-2.5">
+                        <span class="w-5 h-5 rounded-full bg-sage-strong text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
+                        <span>Toca el botón de menú <strong>⋮</strong> (tres puntos arriba a la derecha).</span>
+                    </li>
+                    <li class="flex items-start gap-2.5">
+                        <span class="w-5 h-5 rounded-full bg-sage-strong text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
+                        <span>Selecciona <strong>"Agregar a la pantalla principal"</strong> o <strong>"Instalar aplicación"</strong>.</span>
+                    </li>
+                </ol>
+
+                <button type="button" onclick="closeInstallModal()" class="w-full py-3 rounded-2xl bg-sage-strong text-white font-bold text-sm cursor-pointer">
+                    Entendido
+                </button>
+            </div>
+        </div>
+
+        <!-- =========================================================================
+             1. ANDROID TOP APP BAR (BARRA SUPERIOR FIJA)
+        ========================================================================= -->
+        <header class="bg-sage-strong text-white sticky top-0 z-30 shadow-md border-b border-sage-dark/40">
+            <div class="px-4 py-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-2xl bg-slate-200 text-sage-dark flex items-center justify-center shadow-sm shrink-0">
+                        <i data-lucide="truck" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base font-extrabold tracking-tight leading-tight text-white">Pedidos de Filtros</h1>
+                        <p id="header-units-subtitle" class="text-[11px] text-sage-soft/90 font-medium">Flota • 52 Unidades</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                    <!-- Resumen compacto táctil que lleva a la pestaña Pedido -->
+                    <button type="button" onclick="switchTab('PEDIDO')" class="bg-sage-dark/70 active:bg-sage-dark border border-white/15 rounded-2xl px-3 py-1.5 flex items-center gap-2.5 transition cursor-pointer">
+                        <div class="text-right">
+                            <span class="text-[10px] text-sage-soft/80 block leading-none">Filtros</span>
+                            <span id="topbar-filters-count" class="font-mono font-extrabold text-sm text-emerald-200 leading-tight">0</span>
+                        </div>
+                        <div class="w-px h-5 bg-white/20"></div>
+                        <div class="text-right">
+                            <span class="text-[10px] text-sage-soft/80 block leading-none">Unid.</span>
+                            <span id="topbar-units-count" class="font-mono font-extrabold text-sm text-white leading-tight">0</span>
+                        </div>
+                    </button>
+
+                    <!-- Botón pequeño para Editar Filtros de Unidades -->
+                    <button type="button" onclick="openEditUnitModal()" title="Editar unidad y filtros" class="android-press w-9 h-10 rounded-2xl bg-sage-dark/70 active:bg-sage-dark border border-white/15 text-slate-200 flex items-center justify-center transition cursor-pointer">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                    </button>
+
+                    <!-- Botón Sincronizar con Google Sheets -->
+                    <button type="button" id="btn-sync-sheets" onclick="syncFromGoogleSheets(true)" title="Sincronizar con Google Sheets" class="android-press w-9 h-10 rounded-2xl bg-sage-dark/70 active:bg-sage-dark border border-white/15 text-emerald-200 flex items-center justify-center transition cursor-pointer">
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    </button>
+
+                    <!-- Botón Instalar App Android -->
+                    <button type="button" onclick="openInstallModal()" title="Instalar App en Android" class="android-press w-9 h-10 rounded-2xl bg-sage-dark/70 active:bg-sage-dark border border-white/15 text-slate-200 flex items-center justify-center transition cursor-pointer">
+                        <i data-lucide="smartphone" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- =========================================================================
+             2. VISTA PESTAÑA 1: SELECCIÓN MÚLTIPLE DE UNIDADES
+        ========================================================================= -->
+        <main id="view-unidades" class="flex-1 flex flex-col pb-36">
+            
+            <!-- Sub-header Sticky con Buscador, Botón Nueva Unidad y Chips de Categoría -->
+            <div class="sticky top-[65px] z-20 bg-slate-100/95 backdrop-blur-md px-4 pt-3 pb-2.5 border-b border-slate-200/80 space-y-2.5">
+                
+                <!-- Buscador + Botón Nueva Unidad -->
+                <div class="flex items-center gap-2">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none"></i>
+                        <input 
+                            type="text" 
+                            id="search-input" 
+                            oninput="handleSearchInput()" 
+                            placeholder="Buscar unidad (C-101, 50-09) o filtro..." 
+                            class="w-full bg-white border border-slate-300/90 text-slate-900 placeholder-slate-400 text-sm rounded-2xl pl-10 pr-10 py-2.5 shadow-2xs focus:outline-none focus:border-sage-strong transition"
+                        >
+                        <button type="button" id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-2.5 top-2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer">
+                            <i data-lucide="x-circle" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <button 
+                        type="button" 
+                        onclick="openNewUnitModal()" 
+                        class="android-press shrink-0 bg-slate-200 active:bg-slate-300 text-sage-dark font-extrabold text-xs px-3.5 py-2.5 rounded-2xl shadow-sm border border-slate-300 flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>+ Nueva Unidad</span>
+                    </button>
+                </div>
+
+                <!-- Chips Deslizables de Categoría -->
+                <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                    <button type="button" onclick="setCategory('TODAS')" id="chip-cat-TODAS" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-sage-strong text-white shadow-2xs shrink-0 transition cursor-pointer">
+                        Todas (52)
+                    </button>
+                    <button type="button" onclick="setCategory('CABEZAL')" id="chip-cat-CABEZAL" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300 shrink-0 transition cursor-pointer">
+                        Cabezales (26)
+                    </button>
+                    <button type="button" onclick="setCategory('RIGIDA')" id="chip-cat-RIGIDA" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300 shrink-0 transition cursor-pointer">
+                        Rígidas (26)
+                    </button>
+                </div>
+
+                <!-- Acciones Rápidas de Selección -->
+                <div class="flex items-center justify-between pt-0.5 text-xs">
+                    <span id="visible-units-label" class="font-semibold text-slate-500">Mostrando 52 unidades</span>
+                    <div class="flex items-center gap-3">
+                        <button type="button" onclick="selectAllVisible()" class="text-slate-600 font-bold active:opacity-70 cursor-pointer">
+                            Marcar visibles
+                        </button>
+                        <span class="text-slate-300">|</span>
+                        <button type="button" onclick="clearSelection()" id="btn-clear-selection" class="text-slate-500 font-semibold disabled:opacity-40 cursor-pointer" disabled>
+                            Limpiar
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lista de Tarjetas Táctiles de Unidades -->
+            <div id="units-list" class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <!-- Renderizado dinámico de las unidades -->
+            </div>
+
+        </main>
+
+        <!-- Barra Flotante de Acción (Solo visible en pestaña UNIDADES cuando hay selección) -->
+        <div id="floating-add-bar" class="hidden fixed bottom-[68px] left-1/2 -translate-x-1/2 z-30 w-full max-w-6xl px-4 pb-2 pointer-events-none">
+            <div class="pointer-events-auto bg-sage-strong text-white rounded-2xl p-3 shadow-2xl border border-sage-dark/40 flex items-center justify-between gap-3">
+                <div class="pl-1">
+                    <span id="floating-selected-units" class="text-xs font-extrabold text-slate-200 block">0 unidades marcadas</span>
+                    <span id="floating-selected-filters" class="text-[11px] text-sage-soft/90">0 filtros en total</span>
+                </div>
+                <button type="button" onclick="addSelectedToOrder()" class="android-press bg-slate-200 active:bg-slate-300 text-sage-dark font-extrabold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-md flex items-center gap-2 cursor-pointer shrink-0">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    <span>Agregar al Pedido</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- =========================================================================
+             3. VISTA PESTAÑA 2: RESUMEN DEL PEDIDO Y DESCARGA DE PDF
+        ========================================================================= -->
+        <main id="view-pedido" class="hidden flex-1 flex flex-col pb-44">
+            
+            <!-- Cabecera de Resumen -->
+            <div class="bg-white px-4 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-extrabold text-sage-dark">Resumen del Pedido</h2>
+                    <p class="text-xs text-slate-500">Ajusta las cantidades y descarga tu PDF</p>
+                </div>
+                <button type="button" id="btn-clear-order" onclick="requestClearOrder()" disabled class="px-3 py-1.5 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 active:bg-rose-100 border border-rose-200 disabled:opacity-40 flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    <span>Vaciar</span>
+                </button>
+            </div>
+
+            <!-- Chips de Unidades Agregadas -->
+            <div id="order-units-chips-wrapper" class="hidden bg-slate-50 px-4 py-3 border-b border-slate-200">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Unidades incluidas</span>
+                    <span id="chips-units-count" class="text-[11px] font-mono font-bold text-slate-700">0</span>
+                </div>
+                <div id="order-units-chips" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                    <!-- Chips dinámicos -->
+                </div>
+            </div>
+
+            <!-- Estado Vacío del Pedido -->
+            <div id="empty-order-view" class="flex-1 flex flex-col items-center justify-center text-center px-6 py-14">
+                <div class="w-16 h-16 rounded-3xl bg-white border border-slate-200 shadow-xs text-slate-400 flex items-center justify-center mb-4">
+                    <i data-lucide="clipboard-list" class="w-8 h-8"></i>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-800 mb-1">Aún no hay filtros en el pedido</h3>
+                <p class="text-xs text-slate-500 max-w-xs mb-6 leading-relaxed">
+                    Ve a la pestaña <strong>Unidades</strong>, marca las unidades que necesitas y agrégalas aquí.
+                </p>
+                <button type="button" onclick="switchTab('UNIDADES')" class="android-press bg-sage-strong text-white font-bold text-xs px-5 py-3 rounded-2xl shadow-md flex items-center gap-2 cursor-pointer">
+                    <i data-lucide="truck" class="w-4 h-4 text-slate-200"></i>
+                    <span>Seleccionar Unidades</span>
+                </button>
+            </div>
+
+            <!-- Lista Táctil de Filtros Consolidados -->
+            <div id="consolidated-list-wrapper" class="hidden p-4 max-w-4xl w-full mx-auto space-y-2.5">
+                <div id="consolidated-cards" class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    <!-- Tarjetas de filtros consolidados generadas por JS -->
+                </div>
+            </div>
+
+        </main>
+
+        <!-- =========================================================================
+             3B. VISTA PESTAÑA 3: HISTORIAL DE PEDIDOS
+        ========================================================================= -->
+        <main id="view-historial" class="hidden flex-1 flex flex-col pb-28">
+            <!-- Cabecera de Historial -->
+            <div class="bg-white px-4 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-extrabold text-sage-dark">Historial de Pedidos</h2>
+                    <p class="text-xs text-slate-500">Se guarda automáticamente al descargar cada PDF</p>
+                </div>
+                <button type="button" id="btn-clear-history" onclick="requestClearHistory()" disabled class="px-3 py-1.5 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 active:bg-rose-100 border border-rose-200 disabled:opacity-40 flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    <span>Limpiar</span>
+                </button>
+            </div>
+
+            <!-- Estado Vacío del Historial -->
+            <div id="empty-history-view" class="flex-1 flex flex-col items-center justify-center text-center px-6 py-14">
+                <div class="w-16 h-16 rounded-3xl bg-white border border-slate-200 shadow-xs text-slate-400 flex items-center justify-center mb-4">
+                    <i data-lucide="history" class="w-8 h-8"></i>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-800 mb-1">Aún no hay pedidos en el historial</h3>
+                <p class="text-xs text-slate-500 max-w-xs mb-6 leading-relaxed">
+                    Cuando descargues un <strong>PDF</strong> desde <strong>Mi Pedido</strong>, se guardará aquí con su fecha, unidades y filtros.
+                </p>
+                <button type="button" onclick="switchTab('UNIDADES')" class="android-press bg-sage-strong text-white font-bold text-xs px-5 py-3 rounded-2xl shadow-md flex items-center gap-2 cursor-pointer">
+                    <i data-lucide="truck" class="w-4 h-4 text-slate-200"></i>
+                    <span>Ir a Unidades</span>
+                </button>
+            </div>
+
+            <!-- Lista de Pedidos Guardados -->
+            <div id="history-list-wrapper" class="hidden p-4 max-w-4xl w-full mx-auto space-y-3">
+                <div id="history-cards" class="space-y-3">
+                    <!-- Tarjetas de historial generadas por JS -->
+                </div>
+            </div>
+        </main>
+
+        <!-- Barra Flotante Inferior de Descarga PDF (Solo visible en pestaña PEDIDO con items) -->
+        <div id="floating-pdf-bar" class="hidden fixed bottom-[68px] left-1/2 -translate-x-1/2 z-30 w-full max-w-6xl px-4 pb-2 pointer-events-none">
+            <div class="pointer-events-auto bg-sage-strong text-white rounded-2xl p-3 shadow-2xl border border-sage-dark/40 flex items-center justify-between gap-3">
+                <div class="pl-1">
+                    <span class="text-[11px] text-sage-soft/80 block leading-none">Total General</span>
+                    <span id="bottom-total-filters" class="font-mono font-extrabold text-xl text-emerald-200">0 filtros</span>
+                </div>
+                <button type="button" onclick="generarPDF()" class="android-press bg-slate-200 active:bg-slate-300 text-sage-dark font-extrabold text-sm py-3 px-5 rounded-xl shadow-lg flex items-center gap-2 cursor-pointer">
+                    <i data-lucide="file-down" class="w-5 h-5"></i>
+                    <span>Descargar PDF</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- =========================================================================
+             4. ANDROID BOTTOM NAVIGATION BAR (NAVEGACIÓN INFERIOR FIJA)
+        ========================================================================= -->
+        <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 z-40 w-full max-w-6xl bg-white border-t border-slate-200 px-3 py-1.5 shadow-[0_-4px_16px_rgba(45,82,65,0.08)]">
+            <div class="grid grid-cols-3 gap-1.5 max-w-xl mx-auto">
+                <!-- Tab 1: Unidades -->
+                <button type="button" onclick="switchTab('UNIDADES')" id="nav-tab-UNIDADES" class="flex flex-col items-center justify-center py-1.5 rounded-2xl transition cursor-pointer">
+                    <div id="nav-pill-UNIDADES" class="px-4 py-1 rounded-full bg-slate-200 text-sage-dark transition flex items-center gap-1.5">
+                        <i data-lucide="truck" class="w-5 h-5"></i>
+                    </div>
+                    <span id="nav-label-UNIDADES" class="text-[11px] font-extrabold text-sage-dark mt-1">Unidades (52)</span>
+                </button>
+
+                <!-- Tab 2: Pedido -->
+                <button type="button" onclick="switchTab('PEDIDO')" id="nav-tab-PEDIDO" class="flex flex-col items-center justify-center py-1.5 rounded-2xl transition cursor-pointer relative">
+                    <div id="nav-pill-PEDIDO" class="px-4 py-1 rounded-full text-slate-500 transition flex items-center gap-1.5 relative">
+                        <i data-lucide="clipboard-check" class="w-5 h-5"></i>
+                        <span id="nav-badge-pedido" class="hidden -mt-2 bg-sage-strong text-white font-mono font-extrabold text-[10px] px-1.5 py-0.2 rounded-full">0</span>
+                    </div>
+                    <span id="nav-label-PEDIDO" class="text-[11px] font-semibold text-slate-500 mt-1">Mi Pedido</span>
+                </button>
+
+                <!-- Tab 3: Historial -->
+                <button type="button" onclick="switchTab('HISTORIAL')" id="nav-tab-HISTORIAL" class="flex flex-col items-center justify-center py-1.5 rounded-2xl transition cursor-pointer relative">
+                    <div id="nav-pill-HISTORIAL" class="px-4 py-1 rounded-full text-slate-500 transition flex items-center gap-1.5 relative">
+                        <i data-lucide="history" class="w-5 h-5"></i>
+                        <span id="nav-badge-historial" class="hidden -mt-2 bg-slate-600 text-white font-mono font-extrabold text-[10px] px-1.5 py-0.2 rounded-full">0</span>
+                    </div>
+                    <span id="nav-label-HISTORIAL" class="text-[11px] font-semibold text-slate-500 mt-1">Historial</span>
+                </button>
+            </div>
+        </nav>
+
+    </div>
+
+    <script>
+        // ============================================================================
+        // 1. DATOS BASE EXACTOS DE LAS 52 UNIDADES (26 CABEZALES + 26 RÍGIDAS)
+        // ============================================================================
+        const UNIDADES_FLOTA_BASE = [
+            // --- CABEZALES (26) ---
+            { unidad: "C-101", categoria: "CABEZAL", placa: "C-182BNS", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2004", marca_motor: "MERCEDES BENZ", tipo_motor: "OM460", filtros: [{filtro:"HU12110X",tipo:"ACEITE",cantidad:1},{filtro:"PU9991X",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-102", categoria: "CABEZAL", placa: "C-418BLH", tipo: "CABEZAL 3 EJES", marca: "INTERNATIONAL", anio: "1999", marca_motor: "DETROIT", tipo_motor: "12.7 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33118",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33120",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46745",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "C-103", categoria: "CABEZAL", placa: "C-456BPF", tipo: "CABEZAL 2 EJES", marca: "INTERNATIONAL", anio: "2001", marca_motor: "CUMMINS", tipo_motor: "ISM", filtros: [{filtro:"57746XD",tipo:"ACEITE",cantidad:1},{filtro:"33405",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "C-104", categoria: "CABEZAL", placa: "C-457BPF", tipo: "CABEZAL 3 EJES", marca: "INTERNATIONAL", anio: "2000", marca_motor: "DETROIT", tipo_motor: "12.7 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-105", categoria: "CABEZAL", placa: "C-344BLK", tipo: "CABEZAL 3 EJES", marca: "INTERNATIONAL", anio: "2001", marca_motor: "DETROIT", tipo_motor: "12.7 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-107", categoria: "CABEZAL", placa: "C-290BNX", tipo: "CABEZAL 3 EJES", marca: "PETERBILT", anio: "2003", marca_motor: "DETROIT", tipo_motor: "14 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33118",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"42455",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "C-108", categoria: "CABEZAL", placa: "C-455BPF", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2007", marca_motor: "MERCEDES BENZ", tipo_motor: "OM 460", filtros: [{filtro:"HU12110X",tipo:"ACEITE",cantidad:1},{filtro:"PU9991X",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-110", categoria: "CABEZAL", placa: "C-142BRB", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2007", marca_motor: "MERCEDES BENZ", tipo_motor: "OM 460", filtros: [{filtro:"HU12110X",tipo:"ACEITE",cantidad:1},{filtro:"PU9991X",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-112", categoria: "CABEZAL", placa: "C-187BVL", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2007", marca_motor: "DETROIT", tipo_motor: "14 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-113", categoria: "CABEZAL", placa: "C-266BXS", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2007", marca_motor: "MERCEDES BENZ", tipo_motor: "OM 460", filtros: [{filtro:"HU12110X",tipo:"ACEITE",cantidad:1},{filtro:"33417",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"PU9991X",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-116", categoria: "CABEZAL", placa: "C-967BQV", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2010", marca_motor: "MERCEDES BENZ", tipo_motor: "OM 460", filtros: [{filtro:"HU12110X",tipo:"ACEITE",cantidad:1},{filtro:"PU9991X",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33655",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"49478",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-118", categoria: "CABEZAL", placa: "C-969BQV", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2011", marca_motor: "MERCEDES BENZ", tipo_motor: "OM 460", filtros: [{filtro:"HU12110X",tipo:"ACEITE",cantidad:1},{filtro:"PU9991X",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33655",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"49478",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-121", categoria: "CABEZAL", placa: "C-768BRP", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2011", marca_motor: "MERCEDES BENZ", tipo_motor: "OM 460", filtros: [{filtro:"HU12110X",tipo:"ACEITE",cantidad:1},{filtro:"PU9991X",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33655",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"49478",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-122", categoria: "CABEZAL", placa: "C-962BSV", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "1999", marca_motor: "DETROIT", tipo_motor: "12.7 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-123", categoria: "CABEZAL", placa: "C-302BVB", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "1999", marca_motor: "DETROIT", tipo_motor: "12.7 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33118",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33120",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "C-124", categoria: "CABEZAL", placa: "C-300BVB", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2013", marca_motor: "DETROIT", tipo_motor: "12.7 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33655",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"49478",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-125", categoria: "CABEZAL", placa: "C-291BVB", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2012", marca_motor: "DETROIT", tipo_motor: "12.7 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33655",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"49478",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-126", categoria: "CABEZAL", placa: "C-453BVR", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2007", marca_motor: "DETROIT", tipo_motor: "14 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "C-127", categoria: "CABEZAL", placa: "C-500BVZ", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2007", marca_motor: "DETROIT", tipo_motor: "14 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-128", categoria: "CABEZAL", placa: "C-516BVZ", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2007", marca_motor: "DETROIT", tipo_motor: "14 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "C-129", categoria: "CABEZAL", placa: "C-517BVZ", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2007", marca_motor: "DETROIT", tipo_motor: "14 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-130", categoria: "CABEZAL", placa: "C-837BWH", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2004", marca_motor: "MERCEDES BENZ", tipo_motor: "OM 460", filtros: [{filtro:"HU12110X",tipo:"ACEITE",cantidad:1},{filtro:"PU9991X",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "C-131", categoria: "CABEZAL", placa: "C-109BWP", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2005", marca_motor: "MERCEDES BENZ", tipo_motor: "OM 460", filtros: [{filtro:"HU12110X",tipo:"ACEITE",cantidad:1},{filtro:"PU9991X",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33417",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-132", categoria: "CABEZAL", placa: "C-108BWP", tipo: "CABEZAL 3 EJES", marca: "INTERNATIONAL", anio: "2009", marca_motor: "CUMMINS", tipo_motor: "ISX SIGNATURE", filtros: [{filtro:"57745XD",tipo:"ACEITE",cantidad:1},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33711",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"49088",tipo:"AIRE",cantidad:1},{filtro:"24113",tipo:"AGUA",cantidad:1}] },
+            { unidad: "C-134", categoria: "CABEZAL", placa: "C-049BXX", tipo: "CABEZAL 3 EJES", marca: "INTERNATIONAL", anio: "2001", marca_motor: "DETROIT", tipo_motor: "12.7 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33118",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33120",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "C-135", categoria: "CABEZAL", placa: "C-938BVQ", tipo: "CABEZAL 3 EJES", marca: "FREIGHTLINER", anio: "2013", marca_motor: "DETROIT", tipo_motor: "14 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33655",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1},{filtro:"49478",tipo:"AIRE",cantidad:1}] },
+
+            // --- RIGIDAS (26) ---
+            { unidad: "50-06", categoria: "RIGIDA", placa: "C-371BDW", tipo: "RÍGIDO 2 EJES", marca: "FORD", anio: "1987", marca_motor: "FORD", tipo_motor: "7.8L", filtros: [{filtro:"51754",tipo:"ACEITE",cantidad:2},{filtro:"33358",tipo:"COMBUSTIBLE",cantidad:2},{filtro:"33417",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1},{filtro:"46845",tipo:"AIRE",cantidad:1}] },
+            { unidad: "50-07", categoria: "RIGIDA", placa: "C-372BDW", tipo: "RÍGIDO 2 EJES", marca: "INTERNATIONAL", anio: "1979", marca_motor: "SIN MARCA", tipo_motor: "DT466", filtros: [{filtro:"51754",tipo:"ACEITE",cantidad:2},{filtro:"24071",tipo:"AGUA",cantidad:1},{filtro:"33338",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"42852",tipo:"AIRE",cantidad:1}] },
+            { unidad: "50-09", categoria: "RIGIDA", placa: "C-976BJM", tipo: "RÍGIDO 3 EJES", marca: "FREIGHTLINER", anio: "1998", marca_motor: "CUMMINS", tipo_motor: "M11 Selec plus", filtros: [{filtro:"51748",tipo:"ACEITE",cantidad:1},{filtro:"33405",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46883",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-10", categoria: "RIGIDA", placa: "C-073BTM", tipo: "RÍGIDO 3 EJES", marca: "FREIGHTLINER", anio: "2007", marca_motor: "DETROIT", tipo_motor: "14LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "50-12", categoria: "RIGIDA", placa: "C-340BVB", tipo: "RÍGIDO 3 EJES BOTTOM LOADING", marca: "INTERNATIONAL", anio: "2006", marca_motor: "CUMMINS", tipo_motor: "ISM", filtros: [{filtro:"57746XD",tipo:"ACEITE",cantidad:1},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"49088",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-13", categoria: "RIGIDA", placa: "", tipo: "RÍGIDA", marca: "", anio: "", marca_motor: "", tipo_motor: "", filtros: [{filtro:"51748",tipo:"ACEITE",cantidad:1},{filtro:"33405",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-14", categoria: "RIGIDA", placa: "C-291BNX", tipo: "RÍGIDO 3 EJES", marca: "INTERNATIONAL", anio: "2001", marca_motor: "DETROIT", tipo_motor: "12.7 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33118",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33120",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "50-15", categoria: "RIGIDA", placa: "C-011BKZ", tipo: "RÍGIDO 4 EJES BOTTOM LOADING", marca: "FREIGHTLINER", anio: "2004", marca_motor: "DETROIT", tipo_motor: "12.7 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "50-16", categoria: "RIGIDA", placa: "C-566BVM", tipo: "RÍGIDO 3 EJES", marca: "FREIGHTLINER", anio: "2006", marca_motor: "DETROIT", tipo_motor: "14 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "50-17", categoria: "RIGIDA", placa: "C-357BVB", tipo: "RÍGIDO 3 EJES BOTTOM LOADING", marca: "FREIGHTLINER", anio: "2001", marca_motor: "CUMMINS", tipo_motor: "ISM", filtros: [{filtro:"57746XD",tipo:"ACEITE",cantidad:1},{filtro:"33405",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46883",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-18", categoria: "RIGIDA", placa: "C-472BKH", tipo: "RÍGIDO 3 EJES", marca: "INTERNATIONAL", anio: "1999", marca_motor: "CUMMINS", tipo_motor: "M11", filtros: [{filtro:"51748",tipo:"ACEITE",cantidad:1},{filtro:"33405",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46745",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-19", categoria: "RIGIDA", placa: "C-312BKM", tipo: "RÍGIDO 3 EJES", marca: "FREIGHTLINER", anio: "1996", marca_motor: "CUMMINS", tipo_motor: "ISM", filtros: [{filtro:"57746XD",tipo:"ACEITE",cantidad:1},{filtro:"33405",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46883",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-20", categoria: "RIGIDA", placa: "C-112BKF", tipo: "RÍGIDO 3 EJES", marca: "FREIGHTLINER", anio: "1997", marca_motor: "CUMMINS", tipo_motor: "M11", filtros: [{filtro:"51748",tipo:"ACEITE",cantidad:1},{filtro:"33405",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46883",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-21", categoria: "RIGIDA", placa: "C-803BKT", tipo: "RÍGIDO 3 EJES", marca: "FREIGHTLINER", anio: "1989", marca_motor: "CUMMINS", tipo_motor: "ISM", filtros: [{filtro:"57746XD",tipo:"ACEITE",cantidad:1},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46883",tipo:"AIRE",cantidad:1}] },
+            { unidad: "50-23", categoria: "RIGIDA", placa: "C-962BHM", tipo: "RÍGIDO 3 EJES", marca: "KENWORTH", anio: "1996", marca_motor: "CUMMINS", tipo_motor: "M11", filtros: [{filtro:"51748",tipo:"ACEITE",cantidad:1},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46883",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-24", categoria: "RIGIDA", placa: "C-280BVK", tipo: "RÍGIDO 3 EJES BOTTOM LOADING", marca: "FREIGHTLINER", anio: "1994", marca_motor: "CUMMINS", tipo_motor: "ISM", filtros: [{filtro:"57746XD",tipo:"ACEITE",cantidad:1},{filtro:"33405",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46883",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-29", categoria: "RIGIDA", placa: "C-650BSC", tipo: "RÍGIDO 3 EJES", marca: "FREIGHTLINER", anio: "1999", marca_motor: "DETROIT", tipo_motor: "12.7L", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33120",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33118",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46883",tipo:"AIRE",cantidad:1}] },
+            { unidad: "50-30", categoria: "RIGIDA", placa: "C-200BKK", tipo: "RÍGIDO 3 EJES", marca: "INTERNATIONAL", anio: "1999", marca_motor: "CUMMINS", tipo_motor: "ISM", filtros: [{filtro:"57746XD",tipo:"ACEITE",cantidad:1},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"42253",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-31", categoria: "RIGIDA", placa: "C-021BKG", tipo: "RÍGIDO 3 EJES", marca: "INTERNATIONAL", anio: "1998", marca_motor: "DETROIT", tipo_motor: "12.7 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33405",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46842",tipo:"AIRE",cantidad:1}] },
+            { unidad: "50-36", categoria: "RIGIDA", placa: "C-250BPP", tipo: "RÍGIDO 3 EJES", marca: "KENWORTH", anio: "1995", marca_motor: "CUMMINS", tipo_motor: "M11", filtros: [{filtro:"51748",tipo:"ACEITE",cantidad:1},{filtro:"33118",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46883",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-37", categoria: "RIGIDA", placa: "C-604BPR", tipo: "RÍGIDO 3 EJES", marca: "INTERNATIONAL", anio: "2005", marca_motor: "CUMMINS", tipo_motor: "M11", filtros: [{filtro:"51748",tipo:"ACEITE",cantidad:1},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "50-62", categoria: "RIGIDA", placa: "C-758BXP", tipo: "RÍGIDO 3 EJES BOTTOM LOADING", marca: "STERLING", anio: "2005", marca_motor: "DETROIT", tipo_motor: "14 LTS.", filtros: [{filtro:"51971",tipo:"ACEITE",cantidad:2},{filtro:"33651",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1},{filtro:"24071",tipo:"AGUA",cantidad:1}] },
+            { unidad: "50-63", categoria: "RIGIDA", placa: "C-505BXY", tipo: "RÍGIDO 3 EJES BOTTOM LOADING", marca: "STERLING", anio: "2009", marca_motor: "MERCEDES BENZ", tipo_motor: "OM 460", filtros: [{filtro:"HU12110X",tipo:"ACEITE",cantidad:1},{filtro:"PU9991X",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"33411",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"46556",tipo:"AIRE",cantidad:1}] },
+            { unidad: "50-64", categoria: "RIGIDA", placa: "C-735CBR", tipo: "RÍGIDO 3 EJES BOTTOM LOADING", marca: "FREIGHTLINER", anio: "2013", marca_motor: "DETROIT", tipo_motor: "12.8 LTS.", filtros: [{filtro:"WF10103",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"57909",tipo:"ACEITE",cantidad:1},{filtro:"24155",tipo:"AGUA",cantidad:1}] },
+            { unidad: "JT1", categoria: "RIGIDA", placa: "", tipo: "RÍGIDA", marca: "", anio: "", marca_motor: "", tipo_motor: "", filtros: [{filtro:"51523",tipo:"ACEITE",cantidad:1},{filtro:"WF8395",tipo:"COMBUSTIBLE",cantidad:1},{filtro:"FA7610",tipo:"AIRE",cantidad:1}] },
+            { unidad: "MT2", categoria: "RIGIDA", placa: "", tipo: "RÍGIDA", marca: "", anio: "", marca_motor: "", tipo_motor: "", filtros: [{filtro:"PH3600",tipo:"ACEITE",cantidad:1},{filtro:"G8018",tipo:"GASOLINA",cantidad:1},{filtro:"CA8243",tipo:"AIRE",cantidad:1}] }
+        ];
+
+        const STORAGE_KEY = 'flota_pedidos_filtros_android_v1';
+        const CUSTOM_UNITS_KEY = 'flota_unidades_custom_v1';
+        const UNIT_OVERRIDES_KEY = 'flota_unidades_overrides_v1';
+        const HISTORY_KEY = 'flota_pedidos_historial_v1';
+        const SHEETS_API_URL = 'https://script.google.com/macros/s/AKfycbx9HUpzi4rTUB-V7j8456xwhbOAXl5dqLDbLlia9WQLcuH4w2mPLxy_rK6qXLk4vHU/exec';
+        const TIPOS_FILTRO = ['ACEITE', 'COMBUSTIBLE', 'GASOLINA', 'AIRE', 'AGUA', 'HIDRAULICO', 'CABINA', 'OTRO'];
+
+        let deferredInstallPrompt = null;
+        let customUnits = [];
+        let unitOverrides = {}; // { "C-101": [ {filtro, tipo, cantidad}, ... ] }
+        let orderHistory = [];
+        let expandedHistoryIds = new Set();
+        let editSelectedUnitId = null;
+        let UNIDADES_FLOTA = [...UNIDADES_FLOTA_BASE];
+
+        // ============================================================================
+        // 2. ESTADO DE LA APP MÓVIL
+        // ============================================================================
+        const appState = {
+            activeTab: 'UNIDADES',        // 'UNIDADES' | 'PEDIDO'
+            category: 'TODAS',
+            searchQuery: '',
+            selectedUnits: new Set(),
+            expandedUnits: new Set(),
+            addedUnits: [],
+            consolidatedItems: []
+        };
+
+        // ============================================================================
+        // 3. PERSISTENCIA LOCAL (PEDIDO + UNIDADES PERSONALIZADAS) Y PWA
+        // ============================================================================
+        function saveCustomUnitsToStorage() {
+            try {
+                localStorage.setItem(CUSTOM_UNITS_KEY, JSON.stringify(customUnits));
+            } catch (e) {
+                // Ignorar si el almacenamiento privado bloquea escritura
+            }
+            pushToGoogleSheets({ customUnits });
+        }
+
+        function loadCustomUnitsFromStorage() {
+            try {
+                const raw = localStorage.getItem(CUSTOM_UNITS_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    customUnits = parsed.map(u => ({ ...u, custom: true }));
+                }
+            } catch (e) {
+                customUnits = [];
+            }
+            rebuildFleetArray();
+        }
+
+        function saveUnitOverridesToStorage() {
+            try {
+                localStorage.setItem(UNIT_OVERRIDES_KEY, JSON.stringify(unitOverrides));
+            } catch (e) {
+                // Ignorar si el almacenamiento privado bloquea escritura
+            }
+            pushToGoogleSheets({ unitOverrides });
+        }
+
+        function loadUnitOverridesFromStorage() {
+            try {
+                const raw = localStorage.getItem(UNIT_OVERRIDES_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    unitOverrides = parsed;
+                }
+            } catch (e) {
+                unitOverrides = {};
+            }
+            rebuildFleetArray();
+        }
+
+        function rebuildFleetArray() {
+            const baseWithOverrides = UNIDADES_FLOTA_BASE.map(u => {
+                const override = unitOverrides[u.unidad];
+                if (override && Array.isArray(override)) {
+                    // Compatibilidad con formato anterior (solo array de filtros)
+                    return {
+                        unidad: u.unidad,
+                        categoria: u.categoria,
+                        placa: u.placa || "",
+                        tipo: u.tipo || u.categoria,
+                        marca: u.marca || "",
+                        anio: u.anio || "",
+                        marca_motor: u.marca_motor || "",
+                        tipo_motor: u.tipo_motor || "",
+                        filtros: override.map(f => ({ ...f })),
+                        edited: true
+                    };
+                }
+                if (override && typeof override === 'object') {
+                    return {
+                        unidad: u.unidad,
+                        categoria: u.categoria,
+                        placa: override.placa !== undefined ? override.placa : (u.placa || ""),
+                        tipo: override.tipo !== undefined ? override.tipo : (u.tipo || u.categoria),
+                        marca: override.marca !== undefined ? override.marca : (u.marca || ""),
+                        anio: override.anio !== undefined ? override.anio : (u.anio || ""),
+                        marca_motor: override.marca_motor !== undefined ? override.marca_motor : (u.marca_motor || ""),
+                        tipo_motor: override.tipo_motor !== undefined ? override.tipo_motor : (u.tipo_motor || ""),
+                        filtros: Array.isArray(override.filtros) ? override.filtros.map(f => ({ ...f })) : u.filtros.map(f => ({ ...f })),
+                        edited: true
+                    };
+                }
+                return {
+                    unidad: u.unidad,
+                    categoria: u.categoria,
+                    placa: u.placa || "",
+                    tipo: u.tipo || u.categoria,
+                    marca: u.marca || "",
+                    anio: u.anio || "",
+                    marca_motor: u.marca_motor || "",
+                    tipo_motor: u.tipo_motor || "",
+                    filtros: u.filtros.map(f => ({ ...f })),
+                    edited: false
+                };
+            });
+
+            UNIDADES_FLOTA = [
+                ...baseWithOverrides,
+                ...customUnits
+            ];
+            updateFleetCountersUI();
+        }
+
+        function updateFleetCountersUI() {
+            const total = UNIDADES_FLOTA.length;
+            const cabezales = UNIDADES_FLOTA.filter(u => u.categoria === 'CABEZAL').length;
+            const rigidas = UNIDADES_FLOTA.filter(u => u.categoria === 'RIGIDA').length;
+
+            const subtitle = document.getElementById('header-units-subtitle');
+            const chipTodas = document.getElementById('chip-cat-TODAS');
+            const chipCab = document.getElementById('chip-cat-CABEZAL');
+            const chipRig = document.getElementById('chip-cat-RIGIDA');
+            const navLabel = document.getElementById('nav-label-UNIDADES');
+
+            if (subtitle) subtitle.textContent = `Flota • ${total} Unidades`;
+            if (chipTodas) chipTodas.textContent = `Todas (${total})`;
+            if (chipCab) chipCab.textContent = `Cabezales (${cabezales})`;
+            if (chipRig) chipRig.textContent = `Rígidas (${rigidas})`;
+            if (navLabel) navLabel.textContent = `Unidades (${total})`;
+        }
+
+        function saveOrderToStorage() {
+            try {
+                const payload = {
+                    addedUnits: appState.addedUnits,
+                    consolidatedItems: appState.consolidatedItems
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            } catch (e) {
+                // Ignorar si el almacenamiento privado bloquea escritura
+            }
+        }
+
+        function loadOrderFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed.addedUnits)) appState.addedUnits = parsed.addedUnits;
+                if (Array.isArray(parsed.consolidatedItems)) appState.consolidatedItems = parsed.consolidatedItems;
+            } catch (e) {
+                // Ignorar datos corruptos
+            }
+        }
+
+        function saveHistoryToStorage() {
+            try {
+                localStorage.setItem(HISTORY_KEY, JSON.stringify(orderHistory));
+            } catch (e) {
+                // Ignorar si el almacenamiento privado bloquea escritura
+            }
+            pushToGoogleSheets({ orderHistory });
+        }
+
+        function loadHistoryFromStorage() {
+            try {
+                const raw = localStorage.getItem(HISTORY_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    orderHistory = parsed;
+                }
+            } catch (e) {
+                orderHistory = [];
+            }
+        }
+
+        // ============================================================================
+        // 3B. SINCRONIZACIÓN CON GOOGLE SHEETS (APPS SCRIPT)
+        // ============================================================================
+        async function syncFromGoogleSheets(showToast = false) {
+            if (!SHEETS_API_URL) return;
+            const btn = document.getElementById('btn-sync-sheets');
+            if (btn) btn.classList.add('opacity-60', 'animate-spin');
+
+            try {
+                const res = await fetch(SHEETS_API_URL, { method: 'GET' });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+
+                if (Array.isArray(data.customUnits)) {
+                    customUnits = data.customUnits.map(u => ({ ...u, custom: true }));
+                    try { localStorage.setItem(CUSTOM_UNITS_KEY, JSON.stringify(customUnits)); } catch (e) {}
+                }
+                if (data.unitOverrides && typeof data.unitOverrides === 'object' && !Array.isArray(data.unitOverrides)) {
+                    unitOverrides = data.unitOverrides;
+                    try { localStorage.setItem(UNIT_OVERRIDES_KEY, JSON.stringify(unitOverrides)); } catch (e) {}
+                }
+                if (Array.isArray(data.orderHistory)) {
+                    orderHistory = data.orderHistory;
+                    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(orderHistory)); } catch (e) {}
+                }
+
+                rebuildFleetArray();
+                renderUnitsList();
+                updateSelectionControls();
+                renderHistory();
+                if (showToast) showSnackbar('Datos sincronizados con Google Sheets');
+            } catch (err) {
+                console.warn('No se pudo sincronizar con Google Sheets:', err);
+                if (showToast) showSnackbar('Sin conexión con Google Sheets (usando copia local)');
+            } finally {
+                if (btn) btn.classList.remove('opacity-60', 'animate-spin');
+            }
+        }
+
+        async function pushToGoogleSheets(partialPayload) {
+            if (!SHEETS_API_URL) return;
+            try {
+                await fetch(SHEETS_API_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(partialPayload)
+                });
+            } catch (err) {
+                console.warn('No se pudo guardar en Google Sheets:', err);
+            }
+        }
+
+        function setupAndroidPWA() {
+            try {
+                const manifest = {
+                    name: 'Pedidos de Filtros - Flota',
+                    short_name: 'Filtros Flota',
+                    start_url: '.',
+                    display: 'standalone',
+                    background_color: '#3d6e57',
+                    theme_color: '#3d6e57',
+                    orientation: 'portrait',
+                    icons: [
+                        {
+                            src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%233d6e57'/%3E%3Cpath d='M96 176h224v160H96zM320 224h64l48 48v64h-112z' fill='%23e2e8f0'/%3E%3Ccircle cx='160' cy='352' r='36' fill='%23ffffff'/%3E%3Ccircle cx='368' cy='352' r='36' fill='%23ffffff'/%3E%3C/svg%3E",
+                            sizes: '512x512',
+                            type: 'image/svg+xml'
+                        }
+                    ]
+                };
+                const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+                const manifestURL = URL.createObjectURL(blob);
+                const link = document.createElement('link');
+                link.rel = 'manifest';
+                link.href = manifestURL;
+                document.head.appendChild(link);
+            } catch (e) {
+                // Fallback silencioso
+            }
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+                const box = document.getElementById('native-install-box');
+                if (box) box.classList.remove('hidden');
+            });
+
+            const btnTrigger = document.getElementById('btn-trigger-pwa-install');
+            if (btnTrigger) {
+                btnTrigger.addEventListener('click', async () => {
+                    if (!deferredInstallPrompt) return;
+                    deferredInstallPrompt.prompt();
+                    await deferredInstallPrompt.userChoice;
+                    deferredInstallPrompt = null;
+                    closeInstallModal();
+                });
+            }
+        }
+
+        function openInstallModal() {
+            const modal = document.getElementById('install-modal');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            refreshIcons();
+        }
+
+        function closeInstallModal() {
+            const modal = document.getElementById('install-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // ============================================================================
+        // 4. MODAL PARA AGREGAR NUEVA UNIDAD Y SUS FILTROS
+        // ============================================================================
+        function openNewUnitModal() {
+            const modal = document.getElementById('new-unit-modal');
+            if (!modal) return;
+
+            // Resetear formulario
+            const codeInput = document.getElementById('new-unit-code');
+            if (codeInput) codeInput.value = '';
+            ['new-unit-placa', 'new-unit-anio', 'new-unit-tipo', 'new-unit-marca', 'new-unit-marca-motor', 'new-unit-tipo-motor'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            setNewUnitCategory('CABEZAL');
+            hideNewUnitError();
+
+            const container = document.getElementById('new-unit-filters-container');
+            if (container) container.innerHTML = '';
+            addFilterRow(); // Al menos 1 fila lista para llenar
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            refreshIcons();
+
+            setTimeout(() => {
+                if (codeInput) codeInput.focus();
+            }, 120);
+        }
+
+        function closeNewUnitModal() {
+            const modal = document.getElementById('new-unit-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function showNewUnitError(message) {
+            const box = document.getElementById('new-unit-error');
+            const text = document.getElementById('new-unit-error-text');
+            if (!box || !text) return;
+            text.textContent = message;
+            box.classList.remove('hidden');
+            refreshIcons();
+        }
+
+        function hideNewUnitError() {
+            const box = document.getElementById('new-unit-error');
+            if (box) box.classList.add('hidden');
+        }
+
+        function setNewUnitCategory(cat) {
+            const hiddenInput = document.getElementById('new-unit-category');
+            const btnCab = document.getElementById('cat-btn-CABEZAL');
+            const btnRig = document.getElementById('cat-btn-RIGIDA');
+            if (hiddenInput) hiddenInput.value = cat;
+
+            if (btnCab && btnRig) {
+                if (cat === 'CABEZAL') {
+                    btnCab.className = 'android-press py-2.5 px-3 rounded-2xl text-xs font-extrabold border-2 border-sage-strong bg-sage-soft text-sage-dark flex items-center justify-center gap-2 transition cursor-pointer';
+                    btnCab.innerHTML = '<i data-lucide="check-circle-2" class="w-4 h-4 text-sage-strong"></i><span>CABEZAL</span>';
+
+                    btnRig.className = 'android-press py-2.5 px-3 rounded-2xl text-xs font-bold border border-slate-300 bg-white text-slate-600 flex items-center justify-center gap-2 transition cursor-pointer';
+                    btnRig.innerHTML = '<i data-lucide="circle" class="w-4 h-4 text-slate-400"></i><span>RIGIDA</span>';
+                } else {
+                    btnRig.className = 'android-press py-2.5 px-3 rounded-2xl text-xs font-extrabold border-2 border-slate-500 bg-slate-100 text-slate-900 flex items-center justify-center gap-2 transition cursor-pointer';
+                    btnRig.innerHTML = '<i data-lucide="check-circle-2" class="w-4 h-4 text-slate-600"></i><span>RIGIDA</span>';
+
+                    btnCab.className = 'android-press py-2.5 px-3 rounded-2xl text-xs font-bold border border-slate-300 bg-white text-slate-600 flex items-center justify-center gap-2 transition cursor-pointer';
+                    btnCab.innerHTML = '<i data-lucide="circle" class="w-4 h-4 text-slate-400"></i><span>CABEZAL</span>';
+                }
+                refreshIcons();
+            }
+        }
+
+        function updateModalFilterCountLabel() {
+            const container = document.getElementById('new-unit-filters-container');
+            const label = document.getElementById('new-unit-filters-count');
+            if (!container || !label) return;
+            const count = container.querySelectorAll('.filter-row').length;
+            label.textContent = `${count} ${count === 1 ? 'filtro' : 'filtros'}`;
+        }
+
+        function addFilterRow() {
+            const container = document.getElementById('new-unit-filters-container');
+            if (!container) return;
+
+            const row = document.createElement('div');
+            row.className = 'filter-row bg-slate-50 border border-slate-200 rounded-2xl p-2.5 flex items-end gap-2';
+
+            const optionsHtml = TIPOS_FILTRO.map(t => `<option value="${t}">${t}</option>`).join('');
+
+            row.innerHTML = `
+                <div class="flex-1 min-w-0">
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Código / Parte</label>
+                    <input
+                        type="text"
+                        class="filter-code-input w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase"
+                        placeholder="Ej. 51971"
+                        autocomplete="off"
+                    >
+                </div>
+                <div class="w-28 sm:w-32 shrink-0">
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Tipo</label>
+                    <select class="filter-type-select w-full bg-white border border-slate-300 rounded-xl px-2 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-sage-strong">
+                        ${optionsHtml}
+                    </select>
+                </div>
+                <div class="w-16 shrink-0">
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1 text-center">Cant.</label>
+                    <input
+                        type="number"
+                        min="1"
+                        value="1"
+                        class="filter-qty-input w-full bg-white border border-slate-300 rounded-xl px-2 py-2 text-xs font-mono font-extrabold text-center text-slate-900 focus:outline-none focus:border-sage-strong"
+                    >
+                </div>
+                <button
+                    type="button"
+                    onclick="removeFilterRow(this)"
+                    title="Eliminar fila"
+                    class="w-9 h-[34px] rounded-xl bg-white border border-slate-200 text-slate-400 active:text-rose-600 active:bg-rose-50 hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer transition"
+                >
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+            `;
+
+            container.appendChild(row);
+            updateModalFilterCountLabel();
+            refreshIcons();
+        }
+
+        function removeFilterRow(btn) {
+            const container = document.getElementById('new-unit-filters-container');
+            if (!container) return;
+            const rows = container.querySelectorAll('.filter-row');
+            if (rows.length <= 1) {
+                showNewUnitError('Debes dejar al menos una fila de filtro para la unidad.');
+                return;
+            }
+            const row = btn.closest('.filter-row');
+            if (row) row.remove();
+            hideNewUnitError();
+            updateModalFilterCountLabel();
+        }
+
+        function handleSaveNewUnit(event) {
+            event.preventDefault();
+            hideNewUnitError();
+
+            const codeInput = document.getElementById('new-unit-code');
+            const categoryInput = document.getElementById('new-unit-category');
+            const container = document.getElementById('new-unit-filters-container');
+
+            const rawCode = (codeInput ? codeInput.value : '').trim().toUpperCase();
+            const categoria = categoryInput ? categoryInput.value : 'CABEZAL';
+
+            if (!rawCode) {
+                showNewUnitError('Ingresa el código o nombre de la unidad (ej. C-136).');
+                if (codeInput) codeInput.focus();
+                return;
+            }
+
+            const exists = UNIDADES_FLOTA.some(u => u.unidad.trim().toUpperCase() === rawCode);
+            if (exists) {
+                showNewUnitError(`Ya existe una unidad registrada con el código "${rawCode}".`);
+                if (codeInput) codeInput.focus();
+                return;
+            }
+
+            const rows = container ? Array.from(container.querySelectorAll('.filter-row')) : [];
+            const filtros = [];
+
+            for (let i = 0; i < rows.length; i++) {
+                const row = rows[i];
+                const fCode = (row.querySelector('.filter-code-input')?.value || '').trim().toUpperCase();
+                const fType = (row.querySelector('.filter-type-select')?.value || 'ACEITE').toUpperCase();
+                const fQtyRaw = parseInt(row.querySelector('.filter-qty-input')?.value || '1', 10);
+                const fQty = isNaN(fQtyRaw) || fQtyRaw < 1 ? 1 : fQtyRaw;
+
+                if (!fCode) {
+                    showNewUnitError(`Ingresa el código/número de parte en la fila de filtro #${i + 1}.`);
+                    return;
+                }
+
+                // Si el usuario repitió el mismo código y tipo en la misma unidad, sumamos cantidades
+                const existingFilter = filtros.find(item => item.filtro === fCode && item.tipo === fType);
+                if (existingFilter) {
+                    existingFilter.cantidad += fQty;
+                } else {
+                    filtros.push({ filtro: fCode, tipo: fType, cantidad: fQty });
+                }
+            }
+
+            if (filtros.length === 0) {
+                showNewUnitError('Agrega al menos un filtro para poder guardar la unidad.');
+                return;
+            }
+
+            const newUnit = {
+                unidad: rawCode,
+                categoria: categoria,
+                placa: (document.getElementById('new-unit-placa')?.value || '').trim().toUpperCase(),
+                anio: (document.getElementById('new-unit-anio')?.value || '').trim(),
+                tipo: (document.getElementById('new-unit-tipo')?.value || '').trim().toUpperCase() || categoria,
+                marca: (document.getElementById('new-unit-marca')?.value || '').trim().toUpperCase(),
+                marca_motor: (document.getElementById('new-unit-marca-motor')?.value || '').trim().toUpperCase(),
+                tipo_motor: (document.getElementById('new-unit-tipo-motor')?.value || '').trim().toUpperCase(),
+                filtros: filtros,
+                custom: true
+            };
+
+            customUnits.push(newUnit);
+            saveCustomUnitsToStorage();
+            rebuildFleetArray();
+            closeNewUnitModal();
+            renderUnitsList();
+            showSnackbar(`Unidad ${rawCode} agregada a la flota`);
+        }
+
+        function requestDeleteCustomUnit(event, unidadId) {
+            event.stopPropagation();
+            openConfirmModal({
+                title: `¿Eliminar unidad ${unidadId}?`,
+                description: 'Esta unidad personalizada se eliminará de la flota y también se quitará de tu pedido si estaba agregada.',
+                confirmLabel: 'Eliminar',
+                onConfirm: () => {
+                    customUnits = customUnits.filter(u => u.unidad !== unidadId);
+                    saveCustomUnitsToStorage();
+
+                    // Quitar del pedido si estaba incluida
+                    if (appState.addedUnits.includes(unidadId)) {
+                        removeUnitFromOrder(unidadId, true);
+                    }
+
+                    appState.selectedUnits.delete(unidadId);
+                    appState.expandedUnits.delete(unidadId);
+                    rebuildFleetArray();
+                    updateSelectionControls();
+                    renderUnitsList();
+                    renderOrder();
+                    showSnackbar(`Unidad ${unidadId} eliminada`);
+                }
+            });
+        }
+
+        function openConfirmModal({ title, description, confirmLabel, onConfirm }) {
+            const modal = document.getElementById('confirm-modal');
+            const titleEl = document.getElementById('confirm-modal-title');
+            const descEl = document.getElementById('confirm-modal-desc');
+            const okBtn = document.getElementById('confirm-ok-btn');
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+            if (!modal || !titleEl || !descEl || !okBtn || !cancelBtn) return;
+
+            titleEl.textContent = title;
+            descEl.textContent = description;
+            okBtn.textContent = confirmLabel;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            cancelBtn.onclick = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+
+            okBtn.onclick = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                if (typeof onConfirm === 'function') onConfirm();
+            };
+        }
+
+        // ============================================================================
+        // 4B. MODAL PARA EDITAR FILTROS DE CUALQUIER UNIDAD (BÚSQUEDA + OVERRIDES)
+        // ============================================================================
+        function openEditUnitModal() {
+            const modal = document.getElementById('edit-unit-modal');
+            if (!modal) return;
+
+            editSelectedUnitId = null;
+            const searchInput = document.getElementById('edit-unit-search-input');
+            const clearBtn = document.getElementById('edit-clear-search-btn');
+            const promptEl = document.getElementById('edit-search-prompt');
+            const resultsEl = document.getElementById('edit-search-results');
+            const editorEl = document.getElementById('edit-unit-editor');
+            const saveBtn = document.getElementById('btn-save-edit-unit');
+
+            if (searchInput) searchInput.value = '';
+            if (clearBtn) clearBtn.classList.add('hidden');
+            if (promptEl) promptEl.classList.remove('hidden');
+            if (resultsEl) {
+                resultsEl.classList.add('hidden');
+                resultsEl.innerHTML = '';
+            }
+            if (editorEl) editorEl.classList.add('hidden');
+            if (saveBtn) saveBtn.disabled = true;
+            hideEditUnitError();
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            refreshIcons();
+
+            setTimeout(() => {
+                if (searchInput) searchInput.focus();
+            }, 120);
+        }
+
+        function closeEditUnitModal() {
+            const modal = document.getElementById('edit-unit-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function showEditUnitError(message) {
+            const box = document.getElementById('edit-unit-error');
+            const text = document.getElementById('edit-unit-error-text');
+            if (!box || !text) return;
+            text.textContent = message;
+            box.classList.remove('hidden');
+            refreshIcons();
+        }
+
+        function hideEditUnitError() {
+            const box = document.getElementById('edit-unit-error');
+            if (box) box.classList.add('hidden');
+        }
+
+        function handleEditUnitSearch() {
+            const input = document.getElementById('edit-unit-search-input');
+            const clearBtn = document.getElementById('edit-clear-search-btn');
+            const promptEl = document.getElementById('edit-search-prompt');
+            const resultsEl = document.getElementById('edit-search-results');
+            const editorEl = document.getElementById('edit-unit-editor');
+            const saveBtn = document.getElementById('btn-save-edit-unit');
+
+            const q = (input ? input.value : '').trim().toUpperCase();
+            if (clearBtn) clearBtn.classList.toggle('hidden', q.length === 0);
+            hideEditUnitError();
+
+            // Si no hay texto escrito, NO listamos todas las unidades
+            if (!q) {
+                if (promptEl) promptEl.classList.remove('hidden');
+                if (resultsEl) {
+                    resultsEl.classList.add('hidden');
+                    resultsEl.innerHTML = '';
+                }
+                if (!editSelectedUnitId) {
+                    if (editorEl) editorEl.classList.add('hidden');
+                    if (saveBtn) saveBtn.disabled = true;
+                }
+                return;
+            }
+
+            if (promptEl) promptEl.classList.add('hidden');
+            if (editorEl) editorEl.classList.add('hidden');
+            if (saveBtn) saveBtn.disabled = true;
+            editSelectedUnitId = null;
+
+            const matches = UNIDADES_FLOTA.filter(u =>
+                u.unidad.toUpperCase().includes(q)
+            );
+
+            if (!resultsEl) return;
+            resultsEl.classList.remove('hidden');
+
+            if (matches.length === 0) {
+                resultsEl.innerHTML = `
+                    <div class="text-center py-5 px-4 bg-slate-50 rounded-2xl border border-slate-200">
+                        <p class="text-xs font-bold text-slate-700">No se encontró ninguna unidad con "${q}"</p>
+                    </div>
+                `;
+                return;
+            }
+
+            resultsEl.innerHTML = matches.map(u => {
+                const count = u.filtros.reduce((s, f) => s + f.cantidad, 0);
+                const catClass = u.categoria === 'CABEZAL'
+                    ? 'bg-sage-soft text-sage-dark border-sage-border'
+                    : 'bg-slate-100 text-slate-700 border-slate-300';
+                return `
+                    <button type="button" onclick="selectUnitForEdit('${u.unidad}')" class="android-press w-full text-left bg-white hover:bg-sage-soft/50 active:bg-sage-soft border border-slate-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 transition cursor-pointer">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="font-mono font-extrabold text-sm text-sage-dark">${u.unidad}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${catClass}">${u.categoria}</span>
+                            ${u.edited ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700">Editada</span>' : ''}
+                            ${u.custom ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700">Nueva</span>' : ''}
+                        </div>
+                        <span class="text-[11px] font-bold text-slate-500 shrink-0">${count} ${count === 1 ? 'filtro' : 'filtros'}</span>
+                    </button>
+                `;
+            }).join('');
+
+            refreshIcons();
+        }
+
+        function clearEditUnitSearch() {
+            const input = document.getElementById('edit-unit-search-input');
+            if (input) {
+                input.value = '';
+                input.focus();
+            }
+            editSelectedUnitId = null;
+            handleEditUnitSearch();
+        }
+
+        function selectUnitForEdit(unidadId) {
+            const unit = UNIDADES_FLOTA.find(u => u.unidad === unidadId);
+            if (!unit) return;
+
+            editSelectedUnitId = unidadId;
+            hideEditUnitError();
+
+            const promptEl = document.getElementById('edit-search-prompt');
+            const resultsEl = document.getElementById('edit-search-results');
+            const editorEl = document.getElementById('edit-unit-editor');
+            const saveBtn = document.getElementById('btn-save-edit-unit');
+            const codeEl = document.getElementById('edit-selected-code');
+            const catEl = document.getElementById('edit-selected-cat');
+            const badgeEl = document.getElementById('edit-selected-override-badge');
+            const restoreBtn = document.getElementById('btn-restore-unit-override');
+            const container = document.getElementById('edit-unit-filters-container');
+
+            if (promptEl) promptEl.classList.add('hidden');
+            if (resultsEl) resultsEl.classList.add('hidden');
+            if (editorEl) editorEl.classList.remove('hidden');
+            if (saveBtn) saveBtn.disabled = false;
+
+            if (codeEl) codeEl.textContent = unit.unidad;
+            if (catEl) catEl.textContent = unit.tipo || unit.categoria;
+
+            const setVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.value = val || '';
+            };
+            setVal('edit-unit-placa', unit.placa);
+            setVal('edit-unit-anio', unit.anio);
+            setVal('edit-unit-tipo', unit.tipo || unit.categoria);
+            setVal('edit-unit-marca', unit.marca);
+            setVal('edit-unit-marca-motor', unit.marca_motor);
+            setVal('edit-unit-tipo-motor', unit.tipo_motor);
+
+            const isBase = UNIDADES_FLOTA_BASE.some(b => b.unidad === unit.unidad);
+            const hasOverride = isBase && Boolean(unitOverrides[unit.unidad]);
+
+            if (badgeEl) badgeEl.classList.toggle('hidden', !hasOverride);
+            if (restoreBtn) restoreBtn.classList.toggle('hidden', !hasOverride);
+
+            if (container) {
+                container.innerHTML = '';
+                unit.filtros.forEach(f => addEditFilterRow(f));
+            }
+            updateEditModalFilterCountLabel();
+            refreshIcons();
+        }
+
+        function updateEditModalFilterCountLabel() {
+            const container = document.getElementById('edit-unit-filters-container');
+            const label = document.getElementById('edit-unit-filters-count');
+            if (!container || !label) return;
+            const count = container.querySelectorAll('.edit-filter-row').length;
+            label.textContent = `${count} ${count === 1 ? 'filtro' : 'filtros'}`;
+        }
+
+        function addEditFilterRow(prefill = null) {
+            const container = document.getElementById('edit-unit-filters-container');
+            if (!container) return;
+
+            const codeVal = prefill ? prefill.filtro : '';
+            const typeVal = prefill ? (prefill.tipo || 'ACEITE').toUpperCase() : 'ACEITE';
+            const qtyVal = prefill && prefill.cantidad ? prefill.cantidad : 1;
+
+            const row = document.createElement('div');
+            row.className = 'edit-filter-row bg-slate-50 border border-slate-200 rounded-2xl p-2.5 flex items-end gap-2';
+
+            const optionsHtml = TIPOS_FILTRO.map(t =>
+                `<option value="${t}" ${t === typeVal ? 'selected' : ''}>${t}</option>`
+            ).join('');
+
+            row.innerHTML = `
+                <div class="flex-1 min-w-0">
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Código / Parte</label>
+                    <input
+                        type="text"
+                        value="${codeVal}"
+                        class="edit-filter-code-input w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sage-strong uppercase"
+                        placeholder="Ej. 51971"
+                        autocomplete="off"
+                    >
+                </div>
+                <div class="w-28 sm:w-32 shrink-0">
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Tipo</label>
+                    <select class="edit-filter-type-select w-full bg-white border border-slate-300 rounded-xl px-2 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-sage-strong">
+                        ${optionsHtml}
+                    </select>
+                </div>
+                <div class="w-16 shrink-0">
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1 text-center">Cant.</label>
+                    <input
+                        type="number"
+                        min="1"
+                        value="${qtyVal}"
+                        class="edit-filter-qty-input w-full bg-white border border-slate-300 rounded-xl px-2 py-2 text-xs font-mono font-extrabold text-center text-slate-900 focus:outline-none focus:border-sage-strong"
+                    >
+                </div>
+                <button
+                    type="button"
+                    onclick="removeEditFilterRow(this)"
+                    title="Eliminar fila"
+                    class="w-9 h-[34px] rounded-xl bg-white border border-slate-200 text-slate-400 active:text-rose-600 active:bg-rose-50 hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer transition"
+                >
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+            `;
+
+            container.appendChild(row);
+            updateEditModalFilterCountLabel();
+            refreshIcons();
+        }
+
+        function removeEditFilterRow(btn) {
+            const container = document.getElementById('edit-unit-filters-container');
+            if (!container) return;
+            const rows = container.querySelectorAll('.edit-filter-row');
+            if (rows.length <= 1) {
+                showEditUnitError('La unidad debe tener al menos un filtro asignado.');
+                return;
+            }
+            const row = btn.closest('.edit-filter-row');
+            if (row) row.remove();
+            hideEditUnitError();
+            updateEditModalFilterCountLabel();
+        }
+
+        function saveEditedUnitFilters() {
+            if (!editSelectedUnitId) return;
+            hideEditUnitError();
+
+            const container = document.getElementById('edit-unit-filters-container');
+            const rows = container ? Array.from(container.querySelectorAll('.edit-filter-row')) : [];
+            const filtros = [];
+
+            for (let i = 0; i < rows.length; i++) {
+                const row = rows[i];
+                const fCode = (row.querySelector('.edit-filter-code-input')?.value || '').trim().toUpperCase();
+                const fType = (row.querySelector('.edit-filter-type-select')?.value || 'ACEITE').toUpperCase();
+                const fQtyRaw = parseInt(row.querySelector('.edit-filter-qty-input')?.value || '1', 10);
+                const fQty = isNaN(fQtyRaw) || fQtyRaw < 1 ? 1 : fQtyRaw;
+
+                if (!fCode) {
+                    showEditUnitError(`Ingresa el código/número de parte en la fila #${i + 1}.`);
+                    return;
+                }
+
+                const existing = filtros.find(item => item.filtro === fCode && item.tipo === fType);
+                if (existing) {
+                    existing.cantidad += fQty;
+                } else {
+                    filtros.push({ filtro: fCode, tipo: fType, cantidad: fQty });
+                }
+            }
+
+            if (filtros.length === 0) {
+                showEditUnitError('Agrega al menos un filtro antes de guardar.');
+                return;
+            }
+
+            const customIdx = customUnits.findIndex(u => u.unidad === editSelectedUnitId);
+            const descData = {
+                placa: (document.getElementById('edit-unit-placa')?.value || '').trim().toUpperCase(),
+                anio: (document.getElementById('edit-unit-anio')?.value || '').trim(),
+                tipo: (document.getElementById('edit-unit-tipo')?.value || '').trim().toUpperCase(),
+                marca: (document.getElementById('edit-unit-marca')?.value || '').trim().toUpperCase(),
+                marca_motor: (document.getElementById('edit-unit-marca-motor')?.value || '').trim().toUpperCase(),
+                tipo_motor: (document.getElementById('edit-unit-tipo-motor')?.value || '').trim().toUpperCase()
+            };
+
+            if (customIdx !== -1) {
+                customUnits[customIdx] = {
+                    ...customUnits[customIdx],
+                    ...descData,
+                    tipo: descData.tipo || customUnits[customIdx].categoria,
+                    filtros: filtros
+                };
+                saveCustomUnitsToStorage();
+            } else {
+                const baseUnit = UNIDADES_FLOTA_BASE.find(b => b.unidad === editSelectedUnitId);
+                unitOverrides[editSelectedUnitId] = {
+                    ...descData,
+                    tipo: descData.tipo || (baseUnit ? baseUnit.categoria : ''),
+                    filtros: filtros
+                };
+                saveUnitOverridesToStorage();
+            }
+
+            const savedCode = editSelectedUnitId;
+            rebuildFleetArray();
+            updateSelectionControls();
+            renderUnitsList();
+            closeEditUnitModal();
+            showSnackbar(`Datos y filtros de ${savedCode} actualizados`);
+        }
+
+        function restoreSelectedBaseUnit() {
+            if (!editSelectedUnitId) return;
+            const unitCode = editSelectedUnitId;
+            openConfirmModal({
+                title: `¿Restaurar filtros de ${unitCode}?`,
+                description: 'Se revertirán los cambios guardados y volverán a mostrarse los filtros originales de esta unidad.',
+                confirmLabel: 'Restaurar',
+                onConfirm: () => {
+                    delete unitOverrides[unitCode];
+                    saveUnitOverridesToStorage();
+                    rebuildFleetArray();
+                    updateSelectionControls();
+                    renderUnitsList();
+                    selectUnitForEdit(unitCode);
+                    showSnackbar(`Filtros originales de ${unitCode} restaurados`);
+                }
+            });
+        }
+
+        // ============================================================================
+        // 5. NAVEGACIÓN ENTRE PESTAÑAS ESTILO ANDROID BOTTOM NAVIGATION
+        // ============================================================================
+        function switchTab(tabName) {
+            appState.activeTab = tabName;
+
+            const viewUnidades = document.getElementById('view-unidades');
+            const viewPedido = document.getElementById('view-pedido');
+            const viewHistorial = document.getElementById('view-historial');
+
+            const pillUnidades = document.getElementById('nav-pill-UNIDADES');
+            const labelUnidades = document.getElementById('nav-label-UNIDADES');
+            const pillPedido = document.getElementById('nav-pill-PEDIDO');
+            const labelPedido = document.getElementById('nav-label-PEDIDO');
+            const pillHistorial = document.getElementById('nav-pill-HISTORIAL');
+            const labelHistorial = document.getElementById('nav-label-HISTORIAL');
+
+            viewUnidades.classList.add('hidden');
+            viewPedido.classList.add('hidden');
+            if (viewHistorial) viewHistorial.classList.add('hidden');
+
+            pillUnidades.className = 'px-4 py-1 rounded-full text-slate-500 transition flex items-center gap-1.5';
+            labelUnidades.className = 'text-[11px] font-semibold text-slate-500 mt-1';
+            pillPedido.className = 'px-4 py-1 rounded-full text-slate-500 transition flex items-center gap-1.5 relative';
+            labelPedido.className = 'text-[11px] font-semibold text-slate-500 mt-1';
+            if (pillHistorial) pillHistorial.className = 'px-4 py-1 rounded-full text-slate-500 transition flex items-center gap-1.5 relative';
+            if (labelHistorial) labelHistorial.className = 'text-[11px] font-semibold text-slate-500 mt-1';
+
+            if (tabName === 'UNIDADES') {
+                viewUnidades.classList.remove('hidden');
+                pillUnidades.className = 'px-4 py-1 rounded-full bg-slate-200 text-sage-dark transition flex items-center gap-1.5';
+                labelUnidades.className = 'text-[11px] font-extrabold text-sage-dark mt-1';
+            } else if (tabName === 'PEDIDO') {
+                viewPedido.classList.remove('hidden');
+                pillPedido.className = 'px-4 py-1 rounded-full bg-sage-soft text-sage-dark transition flex items-center gap-1.5 relative';
+                labelPedido.className = 'text-[11px] font-extrabold text-sage-dark mt-1';
+            } else if (tabName === 'HISTORIAL') {
+                if (viewHistorial) viewHistorial.classList.remove('hidden');
+                if (pillHistorial) pillHistorial.className = 'px-4 py-1 rounded-full bg-sage-soft text-sage-dark transition flex items-center gap-1.5 relative';
+                if (labelHistorial) labelHistorial.className = 'text-[11px] font-extrabold text-sage-dark mt-1';
+                renderHistory();
+            }
+
+            updateFloatingBars();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function updateFloatingBars() {
+            const addBar = document.getElementById('floating-add-bar');
+            const pdfBar = document.getElementById('floating-pdf-bar');
+
+            const hasSelected = appState.selectedUnits.size > 0;
+            const hasOrderItems = appState.consolidatedItems.length > 0;
+
+            if (addBar) {
+                if (appState.activeTab === 'UNIDADES' && hasSelected) {
+                    addBar.classList.remove('hidden');
+                } else {
+                    addBar.classList.add('hidden');
+                }
+            }
+
+            if (pdfBar) {
+                if (appState.activeTab === 'PEDIDO' && hasOrderItems) {
+                    pdfBar.classList.remove('hidden');
+                } else {
+                    pdfBar.classList.add('hidden');
+                }
+            }
+        }
+
+        // ============================================================================
+        // 6. UTILIDADES VISUALES Y SNACKBAR ANDROID
+        // ============================================================================
+        function refreshIcons() {
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        function getFilterBadgeClass(tipo) {
+            const upper = (tipo || '').toUpperCase();
+            if (upper === 'ACEITE') return 'bg-amber-100 text-amber-800 border-amber-200';
+            if (upper === 'COMBUSTIBLE' || upper === 'GASOLINA') return 'bg-rose-100 text-rose-800 border-rose-200';
+            if (upper === 'AIRE') return 'bg-sky-100 text-sky-800 border-sky-200';
+            if (upper === 'AGUA') return 'bg-teal-100 text-teal-800 border-teal-200';
+            if (upper === 'HIDRAULICO') return 'bg-purple-100 text-purple-800 border-purple-200';
+            if (upper === 'CABINA') return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+            return 'bg-slate-100 text-slate-800 border-slate-200';
+        }
+
+        function formatTipoLabel(tipo) {
+            const lower = (tipo || '').toLowerCase();
+            return lower.charAt(0).toUpperCase() + lower.slice(1);
+        }
+
+        function showSnackbar(message, actionLabel = null, actionCallback = null) {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            container.innerHTML = '';
+            const bar = document.createElement('div');
+            bar.className = 'pointer-events-auto bg-sage-strong text-white px-4 py-3 rounded-2xl shadow-2xl border border-sage-dark/40 text-xs font-semibold flex items-center justify-between gap-3 transition-all duration-200 transform translate-y-2 opacity-0';
+
+            const textSpan = document.createElement('span');
+            textSpan.textContent = message;
+            bar.appendChild(textSpan);
+
+            if (actionLabel && typeof actionCallback === 'function') {
+                const actBtn = document.createElement('button');
+                actBtn.type = 'button';
+                actBtn.className = 'text-slate-200 font-extrabold uppercase tracking-wide text-xs px-2 py-1 rounded-lg active:bg-sage-dark shrink-0 cursor-pointer';
+                actBtn.textContent = actionLabel;
+                actBtn.onclick = () => {
+                    bar.remove();
+                    actionCallback();
+                };
+                bar.appendChild(actBtn);
+            }
+
+            container.appendChild(bar);
+            requestAnimationFrame(() => {
+                bar.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                if (bar.parentNode) {
+                    bar.classList.add('translate-y-2', 'opacity-0');
+                    setTimeout(() => bar.remove(), 220);
+                }
+            }, 3400);
+        }
+
+        // ============================================================================
+        // 7. LISTADO Y SELECCIÓN MÚLTIPLE DE UNIDADES
+        // ============================================================================
+        function getFilteredUnits() {
+            const q = appState.searchQuery.trim().toUpperCase();
+            return UNIDADES_FLOTA.filter(u => {
+                const matchCategory = appState.category === 'TODAS' || u.categoria === appState.category;
+                if (!matchCategory) return false;
+                if (!q) return true;
+
+                const matchUnidad = u.unidad.toUpperCase().includes(q);
+                const matchTech = [u.placa, u.tipo, u.marca, u.anio, u.marca_motor, u.tipo_motor]
+                    .some(field => (field || '').toUpperCase().includes(q));
+                const matchFiltro = u.filtros.some(f =>
+                    f.filtro.toUpperCase().includes(q) || f.tipo.toUpperCase().includes(q)
+                );
+                return matchUnidad || matchTech || matchFiltro;
+            });
+        }
+
+        function setCategory(cat) {
+            appState.category = cat;
+            ['TODAS', 'CABEZAL', 'RIGIDA'].forEach(c => {
+                const btn = document.getElementById(`chip-cat-${c}`);
+                if (!btn) return;
+                if (c === cat) {
+                    btn.className = 'px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-sage-strong text-white shadow-2xs shrink-0 transition cursor-pointer';
+                } else {
+                    btn.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300 shrink-0 transition cursor-pointer';
+                }
+            });
+            renderUnitsList();
+        }
+
+        function handleSearchInput() {
+            const input = document.getElementById('search-input');
+            const clearBtn = document.getElementById('clear-search-btn');
+            appState.searchQuery = input ? input.value : '';
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', appState.searchQuery.length === 0);
+            }
+            renderUnitsList();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById('search-input');
+            if (input) input.value = '';
+            appState.searchQuery = '';
+            const clearBtn = document.getElementById('clear-search-btn');
+            if (clearBtn) clearBtn.classList.add('hidden');
+            renderUnitsList();
+        }
+
+        function toggleUnitSelection(unidadId) {
+            if (appState.selectedUnits.has(unidadId)) {
+                appState.selectedUnits.delete(unidadId);
+            } else {
+                appState.selectedUnits.add(unidadId);
+            }
+            renderUnitsList();
+            updateSelectionControls();
+        }
+
+        function toggleUnitExpand(event, unidadId) {
+            event.stopPropagation();
+            if (appState.expandedUnits.has(unidadId)) {
+                appState.expandedUnits.delete(unidadId);
+            } else {
+                appState.expandedUnits.add(unidadId);
+            }
+            renderUnitsList();
+        }
+
+        function selectAllVisible() {
+            getFilteredUnits().forEach(u => appState.selectedUnits.add(u.unidad));
+            renderUnitsList();
+            updateSelectionControls();
+        }
+
+        function clearSelection() {
+            appState.selectedUnits.clear();
+            renderUnitsList();
+            updateSelectionControls();
+        }
+
+        function updateSelectionControls() {
+            const count = appState.selectedUnits.size;
+            let totalFilters = 0;
+
+            appState.selectedUnits.forEach(uid => {
+                const found = UNIDADES_FLOTA.find(u => u.unidad === uid);
+                if (found) {
+                    totalFilters += found.filtros.reduce((sum, f) => sum + f.cantidad, 0);
+                }
+            });
+
+            const clearBtn = document.getElementById('btn-clear-selection');
+            const unitsText = document.getElementById('floating-selected-units');
+            const filtersText = document.getElementById('floating-selected-filters');
+
+            if (clearBtn) clearBtn.disabled = count === 0;
+            if (unitsText) {
+                unitsText.textContent = `${count} ${count === 1 ? 'unidad marcada' : 'unidades marcadas'}`;
+            }
+            if (filtersText) {
+                filtersText.textContent = `${totalFilters} ${totalFilters === 1 ? 'filtro' : 'filtros'} listos para agregar`;
+            }
+
+            updateFloatingBars();
+        }
+
+        function renderUnitsList() {
+            const container = document.getElementById('units-list');
+            const label = document.getElementById('visible-units-label');
+            if (!container) return;
+
+            const filtered = getFilteredUnits();
+            if (label) {
+                label.textContent = `Mostrando ${filtered.length} ${filtered.length === 1 ? 'unidad' : 'unidades'}`;
+            }
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full bg-white rounded-3xl p-8 text-center border border-slate-200">
+                        <p class="text-sm font-bold text-slate-800 mb-1">Sin resultados</p>
+                        <p class="text-xs text-slate-500">Prueba buscando otro código de unidad o número de parte.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const addedSet = new Set(appState.addedUnits);
+
+            container.innerHTML = filtered.map(u => {
+                const isSelected = appState.selectedUnits.has(u.unidad);
+                const isExpanded = appState.expandedUnits.has(u.unidad);
+                const isAdded = addedSet.has(u.unidad);
+                const isCustom = Boolean(u.custom);
+                const isEdited = Boolean(u.edited);
+
+                const tipoDisplay = (u.tipo || u.categoria || '').toUpperCase();
+                const catBadge = u.categoria === 'CABEZAL'
+                    ? 'bg-sage-soft text-sage-dark border-sage-border'
+                    : 'bg-slate-100 text-slate-700 border-slate-300';
+
+                const cardClasses = isSelected
+                    ? 'bg-slate-200/70 border-slate-500 ring-2 ring-slate-400/35'
+                    : 'bg-white border-slate-200/90 active:bg-slate-50';
+
+                const hasDetails = Boolean(u.placa || u.marca || u.anio || u.marca_motor || u.tipo_motor);
+                const brandYear = [u.marca, u.anio].filter(Boolean).join(' • ');
+                const motorInfo = [u.marca_motor, u.tipo_motor].filter(Boolean).join(' ');
+
+                return `
+                    <div onclick="toggleUnitSelection('${u.unidad}')" class="android-press rounded-2xl border p-3.5 shadow-2xs transition cursor-pointer flex flex-col justify-between ${cardClasses}">
+                        <div>
+                            <div class="flex items-start justify-between gap-2 mb-2">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <div class="w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition ${isSelected ? 'bg-slate-600 border-slate-700 text-white' : 'bg-slate-50 border-slate-300'}">
+                                        ${isSelected ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+                                    </div>
+                                    <span class="font-mono font-extrabold text-base text-slate-900 truncate">${u.unidad}</span>
+                                </div>
+                                <div class="flex items-center flex-wrap justify-end gap-1 max-w-[65%]">
+                                    ${isCustom ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 border border-slate-300">Nueva</span>' : ''}
+                                    ${isEdited ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 border border-slate-300">Editada</span>' : ''}
+                                    ${isAdded ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sage-soft text-sage-dark border border-sage-border">En pedido</span>' : ''}
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border text-right leading-tight ${catBadge}">${tipoDisplay}</span>
+                                    ${isCustom ? `
+                                        <button type="button" onclick="requestDeleteCustomUnit(event, '${u.unidad}')" title="Eliminar unidad personalizada" class="ml-0.5 w-6 h-6 rounded-full text-slate-400 hover:text-rose-600 active:bg-rose-50 flex items-center justify-center cursor-pointer">
+                                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                        </button>
+                                    ` : ''}
+                                </div>
+                            </div>
+
+                            ${hasDetails ? `
+                                <div class="mb-2.5 space-y-1 text-[11px] leading-snug text-slate-600">
+                                    ${u.placa ? `<div><span class="font-bold text-slate-500">Placa:</span> <span class="font-mono font-bold text-slate-800">${u.placa}</span></div>` : ''}
+                                    ${brandYear ? `<div><span class="font-bold text-slate-500">Marca/Año:</span> <span class="font-semibold text-slate-800">${brandYear}</span></div>` : ''}
+                                    ${motorInfo ? `<div><span class="font-bold text-slate-500">Motor:</span> <span class="font-semibold text-slate-800">${motorInfo}</span></div>` : ''}
+                                </div>
+                            ` : `
+                                <p class="text-[11px] text-slate-400 italic mb-2.5">Sin datos técnicos registrados</p>
+                            `}
+                        </div>
+
+                        <div>
+                            <button type="button" onclick="toggleUnitExpand(event, '${u.unidad}')" class="w-full pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-500 hover:text-slate-900 cursor-pointer">
+                                <span>${isExpanded ? 'Ocultar filtros' : 'Ver filtros'}</span>
+                                <i data-lucide="${isExpanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+                            </button>
+
+                            ${isExpanded ? `
+                                <div onclick="event.stopPropagation()" class="mt-2 pt-2 border-t border-slate-100 space-y-1.5 cursor-default">
+                                    ${u.filtros.map(f => `
+                                        <div class="flex items-center justify-between text-xs bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200/70">
+                                            <div class="flex items-center gap-2">
+                                                <span class="font-mono font-bold text-slate-900">${f.filtro}</span>
+                                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${getFilterBadgeClass(f.tipo)}">${f.tipo}</span>
+                                            </div>
+                                            <span class="font-mono font-extrabold text-slate-700">x${f.cantidad}</span>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            refreshIcons();
+        }
+
+        // ============================================================================
+        // 8. GESTIÓN DEL PEDIDO CONSOLIDADO
+        // ============================================================================
+        function addSelectedToOrder() {
+            if (appState.selectedUnits.size === 0) return;
+
+            let addedCount = 0;
+
+            appState.selectedUnits.forEach(uid => {
+                const unitData = UNIDADES_FLOTA.find(u => u.unidad === uid);
+                if (!unitData) return;
+
+                if (!appState.addedUnits.includes(uid)) {
+                    appState.addedUnits.push(uid);
+                }
+
+                unitData.filtros.forEach(f => {
+                    const existing = appState.consolidatedItems.find(
+                        item => item.filtro === f.filtro && item.tipo === f.tipo
+                    );
+                    if (existing) {
+                        existing.cantidad += f.cantidad;
+                    } else {
+                        appState.consolidatedItems.push({
+                            filtro: f.filtro,
+                            tipo: f.tipo,
+                            cantidad: f.cantidad
+                        });
+                    }
+                });
+
+                addedCount++;
+            });
+
+            appState.consolidatedItems.sort((a, b) => {
+                if (a.tipo !== b.tipo) return a.tipo.localeCompare(b.tipo);
+                return a.filtro.localeCompare(b.filtro);
+            });
+
+            appState.selectedUnits.clear();
+            saveOrderToStorage();
+            updateSelectionControls();
+            renderUnitsList();
+            renderOrder();
+
+            showSnackbar(
+                `${addedCount} ${addedCount === 1 ? 'unidad agregada' : 'unidades agregadas'} al pedido`,
+                'Ver Pedido',
+                () => switchTab('PEDIDO')
+            );
+        }
+
+        function removeUnitFromOrder(unidadId, silent = false) {
+            const unitData = UNIDADES_FLOTA.find(u => u.unidad === unidadId);
+            appState.addedUnits = appState.addedUnits.filter(u => u !== unidadId);
+
+            if (unitData) {
+                unitData.filtros.forEach(f => {
+                    const existing = appState.consolidatedItems.find(
+                        item => item.filtro === f.filtro && item.tipo === f.tipo
+                    );
+                    if (existing) {
+                        existing.cantidad -= f.cantidad;
+                    }
+                });
+                appState.consolidatedItems = appState.consolidatedItems.filter(item => item.cantidad > 0);
+            }
+
+            saveOrderToStorage();
+            renderUnitsList();
+            renderOrder();
+            if (!silent) {
+                showSnackbar(`Unidad ${unidadId} quitada del pedido`);
+            }
+        }
+
+        function updateItemQuantity(index, delta) {
+            const item = appState.consolidatedItems[index];
+            if (!item) return;
+
+            const nextQty = item.cantidad + delta;
+            if (nextQty <= 0) {
+                appState.consolidatedItems.splice(index, 1);
+            } else {
+                item.cantidad = nextQty;
+            }
+
+            if (appState.consolidatedItems.length === 0) {
+                appState.addedUnits = [];
+                renderUnitsList();
+            }
+
+            saveOrderToStorage();
+            renderOrder();
+        }
+
+        function setItemQuantityDirect(index, rawValue) {
+            const item = appState.consolidatedItems[index];
+            if (!item) return;
+
+            const parsed = parseInt(rawValue, 10);
+            if (isNaN(parsed) || parsed <= 0) {
+                appState.consolidatedItems.splice(index, 1);
+            } else {
+                item.cantidad = parsed;
+            }
+
+            if (appState.consolidatedItems.length === 0) {
+                appState.addedUnits = [];
+                renderUnitsList();
+            }
+
+            saveOrderToStorage();
+            renderOrder();
+        }
+
+        function removeItemRow(index) {
+            const removed = appState.consolidatedItems.splice(index, 1)[0];
+            if (appState.consolidatedItems.length === 0) {
+                appState.addedUnits = [];
+                renderUnitsList();
+            }
+            saveOrderToStorage();
+            renderOrder();
+            if (removed) {
+                showSnackbar(`Filtro ${removed.filtro} eliminado`);
+            }
+        }
+
+        function requestClearOrder() {
+            if (appState.consolidatedItems.length === 0) return;
+            openConfirmModal({
+                title: '¿Vaciar pedido actual?',
+                description: 'Se quitarán todas las unidades y filtros acumulados en el pedido.',
+                confirmLabel: 'Vaciar',
+                onConfirm: () => {
+                    appState.addedUnits = [];
+                    appState.consolidatedItems = [];
+                    saveOrderToStorage();
+                    renderUnitsList();
+                    renderOrder();
+                    showSnackbar('Pedido vaciado');
+                }
+            });
+        }
+
+        function renderOrder() {
+            const totalUnits = appState.addedUnits.length;
+            const totalFilters = appState.consolidatedItems.reduce((sum, item) => sum + item.cantidad, 0);
+
+            // Actualizar contadores superiores, badge de navegación y barra PDF
+            const topFilters = document.getElementById('topbar-filters-count');
+            const topUnits = document.getElementById('topbar-units-count');
+            const navBadge = document.getElementById('nav-badge-pedido');
+            const bottomTotal = document.getElementById('bottom-total-filters');
+            const btnClear = document.getElementById('btn-clear-order');
+
+            if (topFilters) topFilters.textContent = totalFilters;
+            if (topUnits) topUnits.textContent = totalUnits;
+            if (bottomTotal) bottomTotal.textContent = `${totalFilters} ${totalFilters === 1 ? 'filtro' : 'filtros'}`;
+            if (btnClear) btnClear.disabled = appState.consolidatedItems.length === 0;
+
+            if (navBadge) {
+                if (totalFilters > 0) {
+                    navBadge.textContent = totalFilters;
+                    navBadge.classList.remove('hidden');
+                } else {
+                    navBadge.classList.add('hidden');
+                }
+            }
+
+            // Chips de unidades agregadas
+            const chipsWrapper = document.getElementById('order-units-chips-wrapper');
+            const chipsContainer = document.getElementById('order-units-chips');
+            const chipsCount = document.getElementById('chips-units-count');
+
+            if (chipsWrapper && chipsContainer && chipsCount) {
+                if (totalUnits > 0) {
+                    chipsWrapper.classList.remove('hidden');
+                    chipsCount.textContent = `${totalUnits} ${totalUnits === 1 ? 'unidad' : 'unidades'}`;
+                    chipsContainer.innerHTML = appState.addedUnits.map(uid => `
+                        <span class="inline-flex items-center gap-1.5 bg-white border border-slate-300 text-slate-900 font-mono font-bold text-xs px-2.5 py-1 rounded-xl shadow-2xs">
+                            <span>${uid}</span>
+                            <button type="button" onclick="removeUnitFromOrder('${uid}')" class="text-slate-400 active:text-rose-600 p-0.5 cursor-pointer">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </span>
+                    `).join('');
+                } else {
+                    chipsWrapper.classList.add('hidden');
+                    chipsContainer.innerHTML = '';
+                }
+            }
+
+            // Vista vacía vs Tarjetas táctiles de filtros
+            const emptyView = document.getElementById('empty-order-view');
+            const listWrapper = document.getElementById('consolidated-list-wrapper');
+            const cardsContainer = document.getElementById('consolidated-cards');
+
+            if (!emptyView || !listWrapper || !cardsContainer) return;
+
+            if (appState.consolidatedItems.length === 0) {
+                emptyView.classList.remove('hidden');
+                listWrapper.classList.add('hidden');
+                cardsContainer.innerHTML = '';
+                updateFloatingBars();
+                refreshIcons();
+                return;
+            }
+
+            emptyView.classList.add('hidden');
+            listWrapper.classList.remove('hidden');
+
+            cardsContainer.innerHTML = appState.consolidatedItems.map((item, idx) => `
+                <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="font-mono font-extrabold text-base text-slate-900 tracking-tight truncate">${item.filtro}</span>
+                        </div>
+                        <span class="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${getFilterBadgeClass(item.tipo)}">
+                            ${item.tipo}
+                        </span>
+                    </div>
+
+                    <!-- Controles táctiles grandes estilo Android -->
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="updateItemQuantity(${idx}, -1)" class="android-press w-10 h-10 rounded-xl bg-slate-100 active:bg-rose-100 active:text-rose-700 text-slate-800 font-extrabold text-lg flex items-center justify-center cursor-pointer">
+                            −
+                        </button>
+                        <input 
+                            type="number" 
+                            min="1" 
+                            value="${item.cantidad}" 
+                            onchange="setItemQuantityDirect(${idx}, this.value)" 
+                            class="w-12 h-10 text-center font-mono font-extrabold text-base bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:border-slate-900 outline-none"
+                        >
+                        <button type="button" onclick="updateItemQuantity(${idx}, 1)" class="android-press w-10 h-10 rounded-xl bg-slate-100 active:bg-emerald-100 active:text-emerald-700 text-slate-800 font-extrabold text-lg flex items-center justify-center cursor-pointer">
+                            +
+                        </button>
+                        <button type="button" onclick="removeItemRow(${idx})" title="Eliminar filtro" class="ml-1 w-9 h-10 rounded-xl text-slate-400 active:text-rose-600 active:bg-rose-50 flex items-center justify-center cursor-pointer">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            updateFloatingBars();
+            refreshIcons();
+        }
+
+        // ============================================================================
+        // 8B. HISTORIAL DE PEDIDOS
+        // ============================================================================
+        function addOrderToHistory(fechaEmision, unidades, items, totalFiltros) {
+            const entry = {
+                id: 'ord_' + Date.now(),
+                fecha: fechaEmision,
+                unidades: [...unidades],
+                items: items.map(i => ({ ...i })),
+                totalFiltros: totalFiltros
+            };
+            orderHistory.unshift(entry);
+            saveHistoryToStorage();
+            renderHistory();
+        }
+
+        function toggleHistoryExpand(id) {
+            if (expandedHistoryIds.has(id)) {
+                expandedHistoryIds.delete(id);
+            } else {
+                expandedHistoryIds.add(id);
+            }
+            renderHistory();
+        }
+
+        function deleteHistoryEntry(id) {
+            openConfirmModal({
+                title: '¿Eliminar este registro?',
+                description: 'Se borrará este pedido del historial.',
+                confirmLabel: 'Eliminar',
+                onConfirm: () => {
+                    orderHistory = orderHistory.filter(e => e.id !== id);
+                    expandedHistoryIds.delete(id);
+                    saveHistoryToStorage();
+                    renderHistory();
+                    showSnackbar('Registro eliminado del historial');
+                }
+            });
+        }
+
+        function requestClearHistory() {
+            if (orderHistory.length === 0) return;
+            openConfirmModal({
+                title: '¿Limpiar todo el historial?',
+                description: 'Se eliminarán todos los pedidos guardados en el historial.',
+                confirmLabel: 'Limpiar',
+                onConfirm: () => {
+                    orderHistory = [];
+                    expandedHistoryIds.clear();
+                    saveHistoryToStorage();
+                    renderHistory();
+                    showSnackbar('Historial limpiado');
+                }
+            });
+        }
+
+        function loadHistoryEntryToOrder(id) {
+            const entry = orderHistory.find(e => e.id === id);
+            if (!entry) return;
+            appState.addedUnits = [...entry.unidades];
+            appState.consolidatedItems = entry.items.map(i => ({ ...i }));
+            saveOrderToStorage();
+            renderUnitsList();
+            renderOrder();
+            switchTab('PEDIDO');
+            showSnackbar(`Pedido del ${entry.fecha} cargado en Mi Pedido`);
+        }
+
+        function downloadHistoryPDF(id) {
+            const entry = orderHistory.find(e => e.id === id);
+            if (!entry) return;
+            generarPDF(entry.items, entry.fecha, true);
+        }
+
+        function renderHistory() {
+            const navBadge = document.getElementById('nav-badge-historial');
+            const btnClear = document.getElementById('btn-clear-history');
+            const emptyView = document.getElementById('empty-history-view');
+            const listWrapper = document.getElementById('history-list-wrapper');
+            const cardsContainer = document.getElementById('history-cards');
+
+            const count = orderHistory.length;
+            if (navBadge) {
+                if (count > 0) {
+                    navBadge.textContent = count;
+                    navBadge.classList.remove('hidden');
+                } else {
+                    navBadge.classList.add('hidden');
+                }
+            }
+            if (btnClear) btnClear.disabled = count === 0;
+            if (!emptyView || !listWrapper || !cardsContainer) return;
+
+            if (count === 0) {
+                emptyView.classList.remove('hidden');
+                listWrapper.classList.add('hidden');
+                cardsContainer.innerHTML = '';
+                refreshIcons();
+                return;
+            }
+
+            emptyView.classList.add('hidden');
+            listWrapper.classList.remove('hidden');
+
+            cardsContainer.innerHTML = orderHistory.map(entry => {
+                const isExpanded = expandedHistoryIds.has(entry.id);
+                const unitsCount = entry.unidades.length;
+                const unitsChips = entry.unidades.map(u =>
+                    `<span class="font-mono font-bold text-[11px] bg-slate-100 text-slate-800 border border-slate-200 px-2 py-0.5 rounded-lg">${u}</span>`
+                ).join('');
+
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+                        <div class="p-3.5 space-y-2.5">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5 text-xs font-extrabold text-sage-dark">
+                                        <i data-lucide="calendar-clock" class="w-4 h-4 text-sage-strong shrink-0"></i>
+                                        <span>${entry.fecha}</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">
+                                        <strong class="text-slate-700">${unitsCount} ${unitsCount === 1 ? 'unidad' : 'unidades'}</strong> • <strong class="text-sage-dark">${entry.totalFiltros} ${entry.totalFiltros === 1 ? 'filtro' : 'filtros'}</strong>
+                                    </p>
+                                </div>
+                                <button type="button" onclick="deleteHistoryEntry('${entry.id}')" title="Eliminar registro" class="w-8 h-8 rounded-xl text-slate-400 active:text-rose-600 active:bg-rose-50 hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+
+                            ${unitsCount > 0 ? `
+                                <div class="flex flex-wrap gap-1.5">
+                                    ${unitsChips}
+                                </div>
+                            ` : ''}
+
+                            <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                                <button type="button" onclick="toggleHistoryExpand('${entry.id}')" class="text-[11px] font-bold text-slate-600 hover:text-sage-dark flex items-center gap-1 cursor-pointer">
+                                    <span>${isExpanded ? 'Ocultar filtros' : 'Ver filtros'}</span>
+                                    <i data-lucide="${isExpanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+                                </button>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" onclick="loadHistoryEntryToOrder('${entry.id}')" class="android-press text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 border border-slate-200 flex items-center gap-1 cursor-pointer">
+                                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                                        <span>Cargar</span>
+                                    </button>
+                                    <button type="button" onclick="downloadHistoryPDF('${entry.id}')" class="android-press text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl bg-sage-strong active:bg-sage-dark text-white flex items-center gap-1 cursor-pointer">
+                                        <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+                                        <span>PDF</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            ${isExpanded ? `
+                                <div class="pt-2 border-t border-slate-100 space-y-1.5">
+                                    ${entry.items.map(f => `
+                                        <div class="flex items-center justify-between text-xs bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200/70">
+                                            <div class="flex items-center gap-2">
+                                                <span class="font-mono font-bold text-slate-900">${f.filtro}</span>
+                                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${getFilterBadgeClass(f.tipo)}">${f.tipo}</span>
+                                            </div>
+                                            <span class="font-mono font-extrabold text-slate-700">x${f.cantidad}</span>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            refreshIcons();
+        }
+
+        // ============================================================================
+        // 9. GENERACIÓN DE PDF SIMPLE (FILTRO | TIPO | CANTIDAD + TOTAL GENERAL)
+        // ============================================================================
+        function generarPDF(customItems = null, customDate = null, skipHistory = false) {
+            const itemsToPrint = customItems || appState.consolidatedItems;
+            if (!itemsToPrint || itemsToPrint.length === 0) {
+                showSnackbar('Agrega al menos una unidad antes de descargar el PDF');
+                return;
+            }
+
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                showSnackbar('Error al cargar el generador de PDF');
+                return;
+            }
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+
+                const now = new Date();
+                const yyyy = now.getFullYear();
+                const mm = String(now.getMonth() + 1).padStart(2, '0');
+                const dd = String(now.getDate()).padStart(2, '0');
+                const hh = String(now.getHours()).padStart(2, '0');
+                const min = String(now.getMinutes()).padStart(2, '0');
+
+                const fechaEmision = customDate || `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+                const totalGeneral = itemsToPrint.reduce((sum, item) => sum + item.cantidad, 0);
+
+                // Encabezado limpio
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(18);
+                doc.setTextColor(45, 82, 65);
+                doc.text('PEDIDO DE FILTROS', 108, 20, { align: 'center' });
+
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(10);
+                doc.setTextColor(100, 116, 139);
+                doc.text(`Fecha y hora de emisión: ${fechaEmision}`, 108, 27, { align: 'center' });
+
+                // Única tabla: FILTRO | TIPO | CANTIDAD
+                const bodyRows = itemsToPrint.map(item => [
+                    item.filtro,
+                    item.tipo,
+                    item.cantidad
+                ]);
+
+                doc.autoTable({
+                    startY: 35,
+                    margin: { left: 18, right: 18 },
+                    head: [['FILTRO', 'TIPO', 'CANTIDAD']],
+                    body: bodyRows,
+                    foot: [['', 'TOTAL GENERAL', totalGeneral]],
+                    theme: 'grid',
+                    headStyles: {
+                        fillColor: [61, 110, 87],
+                        textColor: [255, 255, 255],
+                        fontStyle: 'bold',
+                        fontSize: 11,
+                        cellPadding: 4
+                    },
+                    columnStyles: {
+                        0: { cellWidth: 68, font: 'courier', fontStyle: 'bold', fontSize: 12, textColor: [45, 82, 65] },
+                        1: { cellWidth: 68, font: 'helvetica', fontStyle: 'bold', fontSize: 10.5, textColor: [51, 65, 85] },
+                        2: { cellWidth: 44, halign: 'center', font: 'courier', fontStyle: 'bold', fontSize: 12.5, textColor: [45, 82, 65] }
+                    },
+                    styles: {
+                        cellPadding: 3.5,
+                        lineColor: [191, 212, 200],
+                        lineWidth: 0.3,
+                        valign: 'middle'
+                    },
+                    alternateRowStyles: {
+                        fillColor: [248, 250, 252]
+                    },
+                    footStyles: {
+                        fillColor: [232, 241, 236],
+                        textColor: [45, 82, 65],
+                        fontStyle: 'bold',
+                        fontSize: 11.5,
+                        cellPadding: 4,
+                        halign: 'right'
+                    },
+                    didParseCell: function(data) {
+                        if (data.section === 'head' && data.column.index === 2) {
+                            data.cell.styles.halign = 'center';
+                        }
+                        if (data.section === 'foot' && data.column.index === 2) {
+                            data.cell.styles.halign = 'center';
+                            data.cell.styles.font = 'courier';
+                            data.cell.styles.fontSize = 13;
+                        }
+                    }
+                });
+
+                const fileName = `Pedido_Filtros_${yyyy}-${mm}-${dd}.pdf`;
+                doc.save(fileName);
+
+                if (!skipHistory) {
+                    addOrderToHistory(fechaEmision, appState.addedUnits, itemsToPrint, totalGeneral);
+                }
+
+                showSnackbar(`PDF descargado: ${fileName}`);
+            } catch (err) {
+                console.error('Error al generar el PDF:', err);
+                showSnackbar('Ocurrió un error al generar el PDF');
+            }
+        }
+
+        // ============================================================================
+        // 10. INICIALIZACIÓN AL CARGAR EL DOM
+        // ============================================================================
+        document.addEventListener('DOMContentLoaded', () => {
+            setupAndroidPWA();
+            loadUnitOverridesFromStorage();
+            loadCustomUnitsFromStorage();
+            loadOrderFromStorage();
+            loadHistoryFromStorage();
+            renderUnitsList();
+            updateSelectionControls();
+            renderOrder();
+            renderHistory();
+            refreshIcons();
+            syncFromGoogleSheets(false);
+        });
+    </script>
+</body>
+</html>
